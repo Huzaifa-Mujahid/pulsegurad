@@ -1,0 +1,364 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>zoverex.com — Monitor Details — PulseGuard</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'status-operational': '#10B981',
+        'status-degraded': '#F59E0B',
+        'status-down': '#EF4444',
+        'light-primary': '#09090B',
+        'light-on-primary': '#FFFFFF',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#09090B',
+        'light-surface-card': '#FAFAFA',
+        'light-on-surface-card': '#09090B',
+        'light-surface-muted': '#F4F4F5',
+        'light-on-surface-muted': '#52525B',
+        'light-border': '#E4E4E7',
+        'light-text-muted': '#71717A',
+        'dark-primary': '#FAFAFA',
+        'dark-on-primary': '#09090B',
+        'dark-surface': '#09090B',
+        'dark-on-surface': '#FAFAFA',
+        'dark-surface-card': '#121215',
+        'dark-on-surface-card': '#FAFAFA',
+        'dark-surface-muted': '#18181B',
+        'dark-on-surface-muted': '#A1A1AA',
+        'dark-border': '#27272A',
+        'dark-text-muted': '#A1A1AA',
+      },
+      borderRadius: {
+        'button': '6px',
+        'card': '8px',
+        'input': '8px',
+        'sm': '4px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'metric': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'metric-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'metric-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'metric-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <style>[hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface dark:bg-dark-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex bg-light-surface dark:bg-dark-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Slim Left Rail (220px) — shared app shell -->
+    <aside class="w-[220px] shrink-0 min-h-[1024px] border-r border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <div class="h-14 px-gutter-md flex items-center gap-2.5 border-b border-light-border dark:border-dark-border">
+          <svg class="w-5 h-5 text-light-on-surface dark:text-dark-on-surface shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="15" height="15" rx="3.5"></rect>
+            <path d="M5.5 10.5H7.8L9.2 6.8L11.2 13.2L12.6 10.5H14.5"></path>
+          </svg>
+          <span class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-sm">PulseGuard</span>
+        </div>
+
+        <nav aria-label="Main navigation" class="p-gutter-sm flex flex-col gap-1">
+          <a href="#" aria-current="page" class="flex items-center gap-2.5 px-2.5 py-2 rounded-button bg-light-surface-muted dark:bg-dark-surface-muted text-light-on-surface dark:text-dark-on-surface font-label text-label-md transition-colors duration-state-change">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1.5 8h2.5l2-4.5 3 9 2-4.5h3.5"></path>
+            </svg>
+            <span data-design-text-token="label-md">Monitors</span>
+          </a>
+          <a href="#" class="flex items-center gap-2.5 px-2.5 py-2 rounded-button text-light-text-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-card dark:hover:bg-dark-surface-card font-label text-label-md transition-colors duration-state-change">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="6"></circle>
+              <path d="M8 5v3.5M8 11h.01"></path>
+            </svg>
+            <span data-design-text-token="label-md">Incidents</span>
+          </a>
+          <a href="#" class="flex items-center gap-2.5 px-2.5 py-2 rounded-button text-light-text-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-card dark:hover:bg-dark-surface-card font-label text-label-md transition-colors duration-state-change">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="3" width="12" height="10" rx="2"></rect>
+              <path d="M5 7h6M5 10h3.5"></path>
+            </svg>
+            <span data-design-text-token="label-md">Status Pages</span>
+          </a>
+          <a href="#" class="flex items-center gap-2.5 px-2.5 py-2 rounded-button text-light-text-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-card dark:hover:bg-dark-surface-card font-label text-label-md transition-colors duration-state-change">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2.5 12.5V9M6.2 12.5V5.5M9.8 12.5V7.5M13.5 12.5V3.5"></path>
+            </svg>
+            <span data-design-text-token="label-md">Analytics</span>
+          </a>
+          <a href="#" class="flex items-center gap-2.5 px-2.5 py-2 rounded-button text-light-text-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-card dark:hover:bg-dark-surface-card font-label text-label-md transition-colors duration-state-change">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="5.5" cy="8" r="2.5"></circle>
+              <path d="M8 8h6M12 8v2M14 8v1.5"></path>
+            </svg>
+            <span data-design-text-token="label-md">API Keys</span>
+          </a>
+          <a href="#" class="flex items-center gap-2.5 px-2.5 py-2 rounded-button text-light-text-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-card dark:hover:bg-dark-surface-card font-label text-label-md transition-colors duration-state-change">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="2.2"></circle>
+              <path d="M8 1.8v1.4M8 12.8v1.4M2.8 4.8l1.2.7M12 10.5l1.2.7M2.8 11.2l1.2-.7M12 5.5l1.2-.7"></path>
+            </svg>
+            <span data-design-text-token="label-md">Settings</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-gutter-sm border-t border-light-border dark:border-dark-border flex flex-col gap-2">
+        <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" class="w-full flex items-center justify-between px-2.5 py-2 rounded-button text-light-text-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-card dark:hover:bg-dark-surface-card font-label text-label-sm transition-colors duration-state-change">
+          <span class="flex items-center gap-2" data-design-text-token="label-sm">
+            <svg class="w-4 h-4 hidden dark:block" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="3"></circle>
+              <path d="M8 1.5v1.2M8 13.3v1.2M1.5 8h1.2M13.3 8h1.2M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9"></path>
+            </svg>
+            <svg class="w-4 h-4 block dark:hidden" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13.5 9.8A5.5 5.5 0 0 1 6.2 2.5a5.5 5.5 0 1 0 7.3 7.3Z"></path>
+            </svg>
+            <span>Theme</span>
+          </span>
+        </button>
+
+        <div class="flex items-center gap-2.5 px-2.5 py-2">
+          <div class="w-7 h-7 rounded-full border border-light-border dark:border-dark-border bg-light-surface-card dark:bg-dark-surface-card flex items-center justify-center font-label text-label-sm text-light-on-surface dark:text-dark-on-surface shrink-0">
+            EL
+          </div>
+          <div class="min-w-0 flex flex-col">
+            <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="label-sm">Elena Lin</span>
+            <span class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted truncate" data-design-text-token="body-sm">zoverex.com</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <!-- Top Header -->
+      <header class="px-gutter-xl py-gutter-lg border-b border-light-border dark:border-dark-border flex items-center justify-between gap-gutter-md bg-light-surface dark:bg-dark-surface">
+        <div class="flex flex-col gap-1">
+          <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 font-body text-body-sm text-light-text-muted dark:text-dark-text-muted">
+            <a href="#" class="hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors" data-design-text-token="body-sm">Monitors</a>
+            <span aria-hidden="true">/</span>
+            <span class="text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-sm">zoverex.com</span>
+          </nav>
+          <div class="flex items-center gap-2.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-status-operational shrink-0"></span>
+            <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">zoverex.com</h1>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm">
+          <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Toggle color theme" class="inline-flex items-center justify-center w-8 h-8 rounded-button border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface-card text-light-text-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+            <svg class="w-4 h-4 hidden dark:block" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="3"></circle>
+              <path d="M8 1.5v1.2M8 13.3v1.2M1.5 8h1.2M13.3 8h1.2M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9"></path>
+            </svg>
+            <svg class="w-4 h-4 block dark:hidden" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13.5 9.8A5.5 5.5 0 0 1 6.2 2.5a5.5 5.5 0 1 0 7.3 7.3Z"></path>
+            </svg>
+          </button>
+
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center px-3 py-1.5 rounded-button bg-light-surface text-light-on-surface border border-light-border hover:bg-light-surface-muted dark:bg-dark-surface dark:text-dark-on-surface dark:border-dark-border dark:hover:bg-dark-surface-muted transition-colors duration-state-change">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Pause</span>
+          </button>
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center px-3 py-1.5 rounded-button bg-light-surface text-light-on-surface border border-light-border hover:bg-light-surface-muted dark:bg-dark-surface dark:text-dark-on-surface dark:border-dark-border dark:hover:bg-dark-surface-muted transition-colors duration-state-change">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Export PDF Report</span>
+          </button>
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center px-3 py-1.5 rounded-button bg-light-surface text-light-on-surface border border-light-border hover:bg-light-surface-muted dark:bg-dark-surface dark:text-dark-on-surface dark:border-dark-border dark:hover:bg-dark-surface-muted transition-colors duration-state-change">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Configure</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="p-gutter-xl flex flex-col gap-gutter-lg max-w-6xl">
+        <!-- 4-Column Metric Strip -->
+        <section aria-label="Key metrics" class="grid grid-cols-4 rounded-card border border-light-border dark:border-dark-border bg-light-surface-card dark:bg-dark-surface-card divide-x divide-light-border dark:divide-dark-border">
+          <div class="p-gutter-lg flex flex-col gap-1.5">
+            <span class="font-label text-label-sm text-light-text-muted dark:text-dark-text-muted" data-design-text-token="label-sm">Current Status</span>
+            <div class="flex items-center gap-2">
+              <span class="w-1.5 h-1.5 rounded-full bg-status-operational shrink-0"></span>
+              <span class="font-metric text-metric-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="metric-md">Operational</span>
+            </div>
+            <span class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted tabular-nums" data-design-text-token="body-sm">14d 6h continuous</span>
+          </div>
+
+          <div class="p-gutter-lg flex flex-col gap-1.5">
+            <span class="font-label text-label-sm text-light-text-muted dark:text-dark-text-muted" data-design-text-token="label-sm">Avg Latency</span>
+            <span class="font-metric text-metric-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="metric-md">134 ms</span>
+            <span class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted tabular-nums" data-design-text-token="body-sm">Last 24 hours</span>
+          </div>
+
+          <div class="p-gutter-lg flex flex-col gap-1.5">
+            <span class="font-label text-label-sm text-light-text-muted dark:text-dark-text-muted" data-design-text-token="label-sm">SSL Certificate</span>
+            <span class="font-metric text-metric-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="metric-md">Valid</span>
+            <span class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted tabular-nums" data-design-text-token="body-sm">Expires in 84 days</span>
+          </div>
+
+          <div class="p-gutter-lg flex flex-col gap-1.5">
+            <span class="font-label text-label-sm text-light-text-muted dark:text-dark-text-muted" data-design-text-token="label-sm">Stability Forecast</span>
+            <span class="font-metric text-metric-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="metric-md">Normal</span>
+            <span class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted" data-design-text-token="body-sm">Low anomaly probability</span>
+          </div>
+        </section>
+
+        <!-- Primary Latency Chart -->
+        <section aria-label="Response time chart" class="rounded-card border border-light-border dark:border-dark-border bg-light-surface-card dark:bg-dark-surface-card p-gutter-lg">
+          <div class="flex items-center justify-between mb-gutter-lg">
+            <div>
+              <h2 class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-sm">Response Time (24h)</h2>
+              <p class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted mt-0.5 tabular-nums" data-design-text-token="body-sm">Baseline threshold: 200 ms • Global multi-region checks</p>
+            </div>
+            <div class="flex items-center gap-4 font-body text-body-sm text-light-text-muted dark:text-dark-text-muted">
+              <span class="flex items-center gap-1.5" data-design-text-token="body-sm">
+                <span class="w-3 h-[1.5px] bg-light-on-surface dark:bg-dark-on-surface inline-block"></span>
+                Total ms
+              </span>
+              <span class="flex items-center gap-1.5" data-design-text-token="body-sm">
+                <span class="w-3 border-t border-dashed border-light-text-muted dark:border-dark-text-muted inline-block"></span>
+                Baseline
+              </span>
+            </div>
+          </div>
+
+          <div class="relative w-full h-56">
+            <!-- Minimalist Hover Tooltip (Anchored at sample point x=68%) -->
+            <div class="absolute top-3 left-[64%] rounded-card border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface px-3 py-2 z-10 pointer-events-none">
+              <div class="font-label text-label-sm text-light-text-muted dark:text-dark-text-muted tabular-nums mb-1" data-design-text-token="label-sm">06:15 UTC</div>
+              <div class="grid grid-cols-2 gap-x-4 gap-y-0.5 font-body text-body-sm tabular-nums">
+                <span class="text-light-text-muted dark:text-dark-text-muted" data-design-text-token="body-sm">DNS</span>
+                <span class="text-right text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-sm">18 ms</span>
+                <span class="text-light-text-muted dark:text-dark-text-muted" data-design-text-token="body-sm">TCP</span>
+                <span class="text-right text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-sm">42 ms</span>
+                <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-sm">Total</span>
+                <span class="text-right font-label text-label-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-sm">142 ms</span>
+              </div>
+            </div>
+
+            <svg class="w-full h-full overflow-visible" viewBox="0 0 900 200" preserveAspectRatio="none" aria-label="24-hour latency line chart">
+              <!-- Subtle horizontal grid lines -->
+              <line x1="0" y1="30" x2="900" y2="30" stroke="currentColor" stroke-width="1" class="text-light-border dark:text-dark-border"></line>
+              <line x1="0" y1="90" x2="900" y2="90" stroke="currentColor" stroke-width="1" class="text-light-border dark:text-dark-border"></line>
+              <line x1="0" y1="150" x2="900" y2="150" stroke="currentColor" stroke-width="1" class="text-light-border dark:text-dark-border"></line>
+
+              <!-- Dashed Baseline Threshold (200 ms) -->
+              <line x1="0" y1="62" x2="900" y2="62" stroke="currentColor" stroke-width="1" stroke-dasharray="4 4" class="text-light-text-muted dark:text-dark-text-muted"></line>
+
+              <!-- Vertical cursor line at 68% -->
+              <line x1="612" y1="10" x2="612" y2="180" stroke="currentColor" stroke-width="1" class="text-light-border dark:text-dark-border"></line>
+
+              <!-- Monochrome 1.5px Latency Polyline -->
+              <polyline fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" class="text-light-on-surface dark:text-dark-on-surface" points="0,126 36,122 72,130 108,118 144,115 180,124 216,121 252,108 288,112 324,119 360,114 396,120 432,104 468,110 504,116 540,109 576,102 612,96 648,108 684,114 720,111 756,118 792,115 828,120 864,114 900,116"></polyline>
+
+              <!-- Active Hover Point -->
+              <circle cx="612" cy="96" r="3.5" fill="currentColor" class="text-light-on-surface dark:text-dark-on-surface"></circle>
+            </svg>
+
+            <div class="flex justify-between font-body text-body-sm text-light-text-muted dark:text-dark-text-muted tabular-nums mt-2">
+              <span data-design-text-token="body-sm">00:00</span>
+              <span data-design-text-token="body-sm">06:00</span>
+              <span data-design-text-token="body-sm">12:00</span>
+              <span data-design-text-token="body-sm">18:00</span>
+              <span data-design-text-token="body-sm">Now</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Recent Check Logs Table -->
+        <section aria-label="Recent check logs" class="flex flex-col gap-gutter-sm">
+          <h2 class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-sm">Recent Check Logs</h2>
+
+          <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="w-full overflow-x-auto rounded-card border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-light-border dark:border-dark-border bg-light-surface-card dark:bg-dark-surface-card">
+                  <th scope="col" class="py-3 px-4 font-label text-label-sm text-light-text-muted dark:text-dark-text-muted"><span data-design-text-token="label-sm">Timestamp</span></th>
+                  <th scope="col" class="py-3 px-4 font-label text-label-sm text-light-text-muted dark:text-dark-text-muted"><span data-design-text-token="label-sm">Region</span></th>
+                  <th scope="col" class="py-3 px-4 font-label text-label-sm text-light-text-muted dark:text-dark-text-muted"><span data-design-text-token="label-sm">HTTP Status</span></th>
+                  <th scope="col" class="py-3 px-4 font-label text-label-sm text-light-text-muted dark:text-dark-text-muted text-right"><span data-design-text-token="label-sm">Latency</span></th>
+                  <th scope="col" class="py-3 px-4 font-label text-label-sm text-light-text-muted dark:text-dark-text-muted text-right"><span data-design-text-token="label-sm">Check Type</span></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-border dark:divide-dark-border">
+                <tr class="hover:bg-light-surface-card dark:hover:bg-dark-surface-card transition-colors duration-state-change">
+                  <td class="py-3 px-4 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface tabular-nums"><span data-design-text-token="body-sm">2026-12-11 09:22:30 UTC</span></td>
+                  <td class="py-3 px-4 font-body text-body-sm text-light-text-muted dark:text-dark-text-muted"><span data-design-text-token="body-sm">us-east-1 (Virginia)</span></td>
+                  <td class="py-3 px-4 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface tabular-nums"><span class="inline-flex items-center gap-2" data-design-text-token="body-sm"><span class="w-1.5 h-1.5 rounded-full bg-status-operational"></span>200 OK</span></td>
+                  <td class="py-3 px-4 font-metric text-metric-sm text-light-on-surface dark:text-dark-on-surface tabular-nums text-right"><span data-design-text-token="metric-sm">134 ms</span></td>
+                  <td class="py-3 px-4 font-body text-body-sm text-light-text-muted dark:text-dark-text-muted text-right"><span data-design-text-token="body-sm">HTTPS GET</span></td>
+                </tr>
+                <tr class="hover:bg-light-surface-card dark:hover:bg-dark-surface-card transition-colors duration-state-change">
+                  <td class="py-3 px-4 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface tabular-nums"><span data-design-text-token="body-sm">2026-12-11 09:22:00 UTC</span></td>
+                  <td class="py-3 px-4 font-body text-body-sm text-light-text-muted dark:text-dark-text-muted"><span data-design-text-token="body-sm">eu-central-1 (Frankfurt)</span></td>
+                  <td class="py-3 px-4 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface tabular-nums"><span class="inline-flex items-center gap-2" data-design-text-token="body-sm"><span class="w-1.5 h-1.5 rounded-full bg-status-operational"></span>200 OK</span></td>
+                  <td class="py-3 px-4 font-metric text-metric-sm text-light-on-surface dark:text-dark-on-surface tabular-nums text-right"><span data-design-text-token="metric-sm">148 ms</span></td>
+                  <td class="py-3 px-4 font-body text-body-sm text-light-text-muted dark:text-dark-text-muted text-right"><span data-design-text-token="body-sm">HTTPS GET</span></td>
+                </tr>
+                <tr class="hover:bg-light-surface-card dark:hover:bg-dark-surface-card transition-colors duration-state-change">
+                  <td class="py-3 px-4 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface tabular-nums"><span data-design-text-token="body-sm">2026-12-11 09:21:30 UTC</span></td>
+                  <td class="py-3 px-4 font-body text-body-sm text-light-text-muted dark:text-dark-text-muted"><span data-design-text-token="body-sm">ap-northeast-1 (Tokyo)</span></td>
+                  <td class="py-3 px-4 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface tabular-nums"><span class="inline-flex items-center gap-2" data-design-text-token="body-sm"><span class="w-1.5 h-1.5 rounded-full bg-status-operational"></span>200 OK</span></td>
+                  <td class="py-3 px-4 font-metric text-metric-sm text-light-on-surface dark:text-dark-on-surface tabular-nums text-right"><span data-design-text-token="metric-sm">162 ms</span></td>
+                  <td class="py-3 px-4 font-body text-body-sm text-light-text-muted dark:text-dark-text-muted text-right"><span data-design-text-token="body-sm">HTTPS GET</span></td>
+                </tr>
+                <tr class="hover:bg-light-surface-card dark:hover:bg-dark-surface-card transition-colors duration-state-change">
+                  <td class="py-3 px-4 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface tabular-nums"><span data-design-text-token="body-sm">2026-12-11 09:21:00 UTC</span></td>
+                  <td class="py-3 px-4 font-body text-body-sm text-light-text-muted dark:text-dark-text-muted"><span data-design-text-token="body-sm">us-west-2 (Oregon)</span></td>
+                  <td class="py-3 px-4 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface tabular-nums"><span class="inline-flex items-center gap-2" data-design-text-token="body-sm"><span class="w-1.5 h-1.5 rounded-full bg-status-operational"></span>200 OK</span></td>
+                  <td class="py-3 px-4 font-metric text-metric-sm text-light-on-surface dark:text-dark-on-surface tabular-nums text-right"><span data-design-text-token="metric-sm">119 ms</span></td>
+                  <td class="py-3 px-4 font-body text-body-sm text-light-text-muted dark:text-dark-text-muted text-right"><span data-design-text-token="body-sm">HTTPS GET</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+
+</body></html>

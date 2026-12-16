@@ -1,0 +1,214 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zoverex Status — System Status</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'status-operational': '#10B981',
+        'status-degraded': '#F59E0B',
+        'status-down': '#EF4444',
+        'light-primary': '#09090B',
+        'light-on-primary': '#FFFFFF',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#09090B',
+        'light-surface-card': '#FAFAFA',
+        'light-on-surface-card': '#09090B',
+        'light-surface-muted': '#F4F4F5',
+        'light-on-surface-muted': '#52525B',
+        'light-border': '#E4E4E7',
+        'light-text-muted': '#71717A',
+        'dark-primary': '#FAFAFA',
+        'dark-on-primary': '#09090B',
+        'dark-surface': '#09090B',
+        'dark-on-surface': '#FAFAFA',
+        'dark-surface-card': '#121215',
+        'dark-on-surface-card': '#FAFAFA',
+        'dark-surface-muted': '#18181B',
+        'dark-on-surface-muted': '#A1A1AA',
+        'dark-border': '#27272A',
+        'dark-text-muted': '#A1A1AA',
+      },
+      borderRadius: {
+        'button': '6px',
+        'card': '8px',
+        'input': '8px',
+        'sm': '4px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'metric': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'metric-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'metric-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'metric-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-light-surface text-light-on-surface dark:bg-dark-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] bg-light-surface dark:bg-dark-surface py-section px-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="max-w-[760px] mx-auto flex flex-col gap-gutter-xl">
+      <!-- Top Brand Wordmark + Theme Toggle -->
+      <header class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-5 h-5 text-light-on-surface dark:text-dark-on-surface" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="15" height="15" rx="3.5"></rect>
+            <path d="M5.5 10.5H7.8L9.2 6.8L11.2 13.2L12.6 10.5H14.5"></path>
+          </svg>
+          <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Zoverex Status</span>
+        </div>
+
+        <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Toggle color theme" class="inline-flex items-center justify-center w-8 h-8 rounded-button border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface-card text-light-text-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+          <svg class="w-4 h-4 hidden dark:block" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="3"></circle>
+            <path d="M8 1.5v1.2M8 13.3v1.2M1.5 8h1.2M13.3 8h1.2M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9"></path>
+          </svg>
+          <svg class="w-4 h-4 block dark:hidden" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13.5 9.8A5.5 5.5 0 0 1 6.2 2.5a5.5 5.5 0 1 0 7.3 7.3Z"></path>
+          </svg>
+        </button>
+      </header>
+
+      <!-- Understated Status Banner -->
+      <section aria-label="Overall system status" class="rounded-card border border-light-border dark:border-dark-border bg-light-surface-card dark:bg-dark-surface-card px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-3">
+          <span class="w-1.5 h-1.5 rounded-full bg-status-operational shrink-0"></span>
+          <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">All systems operational</h1>
+        </div>
+        <span class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted tabular-nums" data-design-text-token="body-sm">Updated just now</span>
+      </section>
+
+      <!-- Individual Services Container -->
+      <section aria-label="Service uptime" class="rounded-card border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface divide-y divide-light-border dark:divide-dark-border" id="services-container">
+        <!-- Rendered with 60-day horizontal uptime bars -->
+      </section>
+
+      <!-- Incident History -->
+      <section aria-label="Incident history" class="flex flex-col gap-gutter-md pt-gutter-sm">
+        <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Incident History</h2>
+
+        <div class="divide-y divide-light-border dark:divide-dark-border border-t border-light-border dark:border-dark-border">
+          <article class="py-gutter-lg flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-gutter-md">
+              <h3 class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-sm">Elevated API response times in eu-central-1</h3>
+              <span class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted tabular-nums shrink-0" data-design-text-token="body-sm">Dec 4, 2026</span>
+            </div>
+            <p class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted text-pretty" data-design-text-token="body-sm">
+              Resolved — Traffic was rerouted across secondary Frankfurt edge nodes after upstream packet loss. Total duration: 14 minutes.
+            </p>
+          </article>
+
+          <article class="py-gutter-lg flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-gutter-md">
+              <h3 class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-sm">Scheduled database maintenance</h3>
+              <span class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted tabular-nums shrink-0" data-design-text-token="body-sm">Nov 19, 2026</span>
+            </div>
+            <p class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted text-pretty" data-design-text-token="body-sm">
+              Completed — Zero-downtime primary index migration completed within the planned maintenance window.
+            </p>
+          </article>
+
+          <article class="py-gutter-lg flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-gutter-md">
+              <h3 class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-sm">No incidents reported</h3>
+              <span class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted tabular-nums shrink-0" data-design-text-token="body-sm">Oct 2026</span>
+            </div>
+            <p class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted" data-design-text-token="body-sm">
+              All core services maintained 100.00% availability throughout the month.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <footer class="pt-gutter-md border-t border-light-border dark:border-dark-border flex items-center justify-between font-body text-body-sm text-light-text-muted dark:text-dark-text-muted">
+        <span data-design-text-token="body-sm">Powered by PulseGuard</span>
+        <span class="tabular-nums" data-design-text-token="body-sm">UTC Time</span>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    const services = [
+      { name: 'Web Application', uptime: '100.00%', status: 'operational' },
+      { name: 'Core API', uptime: '100.00%', status: 'operational' },
+      { name: 'Authentication', uptime: '100.00%', status: 'operational' }
+    ];
+
+    const container = document.getElementById('services-container');
+    container.innerHTML = services.map(svc => {
+      const bars = Array.from({ length: 60 }, () =>
+        `<span class="flex-1 h-6 rounded-[2px] bg-status-operational opacity-90"></span>`
+      ).join('');
+
+      return `
+        <div class="p-gutter-lg flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-status-operational shrink-0"></span>
+              <span class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-sm">${svc.name}</span>
+            </div>
+            <span class="font-metric text-metric-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="metric-sm">${svc.uptime} uptime</span>
+          </div>
+
+          <div class="flex items-center gap-[3px] w-full" aria-label="60-day uptime history for ${svc.name}">
+            ${bars}
+          </div>
+
+          <div class="flex items-center justify-between font-body text-body-sm text-light-text-muted dark:text-dark-text-muted tabular-nums">
+            <span data-design-text-token="body-sm">60 days ago</span>
+            <span data-design-text-token="body-sm">Today</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  </script>
+
+
+</body></html>

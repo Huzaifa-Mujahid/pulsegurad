@@ -1,0 +1,217 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Monitor — PulseGuard</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'status-operational': '#10B981',
+        'status-degraded': '#F59E0B',
+        'status-down': '#EF4444',
+        'light-primary': '#09090B',
+        'light-on-primary': '#FFFFFF',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#09090B',
+        'light-surface-card': '#FAFAFA',
+        'light-on-surface-card': '#09090B',
+        'light-surface-muted': '#F4F4F5',
+        'light-on-surface-muted': '#52525B',
+        'light-border': '#E4E4E7',
+        'light-text-muted': '#71717A',
+        'dark-primary': '#FAFAFA',
+        'dark-on-primary': '#09090B',
+        'dark-surface': '#09090B',
+        'dark-on-surface': '#FAFAFA',
+        'dark-surface-card': '#121215',
+        'dark-on-surface-card': '#FAFAFA',
+        'dark-surface-muted': '#18181B',
+        'dark-on-surface-muted': '#A1A1AA',
+        'dark-border': '#27272A',
+        'dark-text-muted': '#A1A1AA',
+      },
+      borderRadius: {
+        'button': '6px',
+        'card': '8px',
+        'input': '8px',
+        'sm': '4px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'metric': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'metric-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'metric-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'metric-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-light-surface text-light-on-surface dark:bg-dark-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="relative min-h-[1024px] flex bg-light-surface dark:bg-dark-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Underlying Shell Context (Dimmed behind modal) -->
+    <aside class="w-[220px] shrink-0 min-h-[1024px] border-r border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <div class="h-14 px-gutter-md flex items-center gap-2.5 border-b border-light-border dark:border-dark-border">
+          <svg class="w-5 h-5 text-light-on-surface dark:text-dark-on-surface" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="15" height="15" rx="3.5"></rect>
+            <path d="M5.5 10.5H7.8L9.2 6.8L11.2 13.2L12.6 10.5H14.5"></path>
+          </svg>
+          <span class="font-headline text-headline-sm" data-design-text-token="headline-sm">PulseGuard</span>
+        </div>
+        <nav aria-label="Main navigation" class="p-gutter-sm flex flex-col gap-1">
+          <div class="flex items-center gap-2.5 px-2.5 py-2 rounded-button bg-light-surface-muted dark:bg-dark-surface-muted font-label text-label-md">
+            <span data-design-text-token="label-md">Monitors</span>
+          </div>
+          <div class="flex items-center gap-2.5 px-2.5 py-2 rounded-button text-light-text-muted font-label text-label-md">
+            <span data-design-text-token="label-md">Incidents</span>
+          </div>
+          <div class="flex items-center gap-2.5 px-2.5 py-2 rounded-button text-light-text-muted font-label text-label-md">
+            <span data-design-text-token="label-md">Status Pages</span>
+          </div>
+        </nav>
+      </div>
+    </aside>
+
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="h-14 px-gutter-xl border-b border-light-border dark:border-dark-border flex items-center justify-between">
+        <h1 class="font-headline text-headline-lg" data-design-text-token="headline-lg">Monitors</h1>
+      </header>
+      <main class="p-gutter-xl">
+        <div class="rounded-card border border-light-border dark:border-dark-border bg-light-surface-card dark:bg-dark-surface-card p-gutter-lg">
+          <div class="flex items-center gap-3">
+            <span class="w-1.5 h-1.5 rounded-full bg-status-operational"></span>
+            <span class="font-headline text-headline-sm" data-design-text-token="headline-sm">zoverex.com</span>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- Subtly Dimmed Overlay Backdrop (No Blur) -->
+    <div class="fixed inset-0 bg-black/50 flex items-center justify-center p-gutter-md z-20">
+      <!-- Centered 480px Modal Card -->
+      <section role="dialog" aria-modal="true" aria-labelledby="create-monitor-title" data-component-id="modal-standard" data-component-type="modal" data-component-variant="standard" class="w-full max-w-[480px] rounded-card bg-light-surface dark:bg-dark-surface-card border border-light-border dark:border-dark-border text-light-on-surface dark:text-dark-on-surface">
+        <header class="flex items-start justify-between p-gutter-lg border-b border-light-border dark:border-dark-border">
+          <div>
+            <h2 id="create-monitor-title" class="font-headline text-headline-md" data-design-text-token="headline-md">Create Monitor</h2>
+            <p class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted mt-1" data-design-text-token="body-sm">Configure endpoint checks and predictive latency alerts.</p>
+          </div>
+          <button type="button" aria-label="Close modal" class="inline-flex items-center justify-center w-8 h-8 rounded-button text-light-text-muted hover:text-light-on-surface hover:bg-light-surface-muted dark:text-dark-text-muted dark:hover:text-dark-on-surface dark:hover:bg-dark-surface-muted transition-colors duration-state-change">
+            <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 4L4 12M4 4l8 8"></path>
+            </svg>
+          </button>
+        </header>
+
+        <form class="p-gutter-lg flex flex-col gap-gutter-md">
+          <!-- Segmented Control: Protocol -->
+          <div class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Protocol</span>
+            <div class="grid grid-cols-3 gap-1 p-1 rounded-input bg-light-surface-muted dark:bg-dark-surface border border-light-border dark:border-dark-border" role="radiogroup" aria-label="Protocol">
+              <button type="button" aria-checked="true" role="radio" class="py-1.5 px-3 rounded-button bg-light-surface dark:bg-dark-surface-card border border-light-border dark:border-dark-border font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+                <span data-design-text-token="label-sm">HTTPS</span>
+              </button>
+              <button type="button" aria-checked="false" role="radio" class="py-1.5 px-3 rounded-button font-label text-label-sm text-light-on-surface-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                <span data-design-text-token="label-sm">ICMP Ping</span>
+              </button>
+              <button type="button" aria-checked="false" role="radio" class="py-1.5 px-3 rounded-button font-label text-label-sm text-light-on-surface-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                <span data-design-text-token="label-sm">TCP Port</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Display Name -->
+          <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Display Name</span>
+            <input type="text" value="Zoverex Production API" placeholder="e.g. Zoverex Production API" class="w-full px-3 py-2 rounded-input bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface placeholder:text-light-text-muted dark:placeholder:text-dark-text-muted border border-light-border dark:border-dark-border focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-0 font-body text-body-md transition-colors duration-state-change">
+          </label>
+
+          <!-- Endpoint URL -->
+          <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Endpoint URL</span>
+            <input type="url" value="https://api.zoverex.com/v1/health" placeholder="https://api.example.com/health" class="w-full px-3 py-2 rounded-input bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface placeholder:text-light-text-muted dark:placeholder:text-dark-text-muted border border-light-border dark:border-dark-border focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-0 font-body text-body-md transition-colors duration-state-change">
+          </label>
+
+          <!-- Check Interval Selector -->
+          <div class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Check Interval</span>
+            <div class="grid grid-cols-3 gap-gutter-sm" role="radiogroup" aria-label="Check interval">
+              <button type="button" aria-checked="true" role="radio" class="py-2 px-3 rounded-button border border-light-primary dark:border-dark-primary bg-light-surface-card dark:bg-dark-surface font-label text-label-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                <span data-design-text-token="label-sm">30s</span>
+              </button>
+              <button type="button" aria-checked="false" role="radio" class="py-2 px-3 rounded-button border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-label text-label-sm text-light-text-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface tabular-nums">
+                <span data-design-text-token="label-sm">1m</span>
+              </button>
+              <button type="button" aria-checked="false" role="radio" class="py-2 px-3 rounded-button border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface font-label text-label-sm text-light-text-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface tabular-nums">
+                <span data-design-text-token="label-sm">5m</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Toggle Row: Predictive Outage Alerts -->
+          <div class="flex items-center justify-between gap-gutter-md py-gutter-sm border-t border-light-border dark:border-dark-border pt-gutter-md">
+            <div class="flex flex-col">
+              <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Predictive Outage Alerts</span>
+              <span class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted" data-design-text-token="body-sm">Notify if latency trends abnormally</span>
+            </div>
+            <button type="button" role="switch" aria-checked="true" aria-label="Toggle predictive outage alerts" class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full bg-light-primary dark:bg-dark-primary transition-colors duration-state-change">
+              <span class="translate-x-4 inline-block h-4 w-4 mt-0.5 ml-0.5 rounded-full bg-light-on-primary dark:bg-dark-on-primary transition-transform duration-state-change"></span>
+            </button>
+          </div>
+
+          <!-- Full-width Primary Action Button -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full py-2.5 px-4 rounded-button bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90 active:opacity-80 font-label text-label-md transition-opacity duration-state-change mt-1">
+            <span data-design-text-token="label-md">Save Monitor</span>
+          </button>
+        </form>
+      </section>
+    </div>
+  </div>
+
+
+</body></html>

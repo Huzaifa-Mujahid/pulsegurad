@@ -1,0 +1,150 @@
+# PulseGuard Architecture
+
+PulseGuard is a website uptime monitoring system. Users add URLs; the system checks them on a schedule, records results, opens incidents, sends alerts, shows a live dashboard and publishes optional public status pages.
+
+This document describes the target design. Keep it updated when the code changes.
+
+## 1. System overview
+
+```mermaid
+flowchart LR
+    U[User browser] -->|HTTPS| FE[React frontend]
+    V[Status page visitor] -->|HTTPS| FE
+    FE -->|REST /api| API[C# .NET API]
+    FE <-->|SignalR WebSocket| API
+    API --> DB[(PostgreSQL)]
+    API --> ENG[Monitoring engine - BackgroundService]
+    ENG --> DB
+    ENG -->|HTTP, DNS, ICMP, TLS| T[Monitored websites]
+    API -->|internal API key| ML[Python FastAPI service]
+    ML --> DB
+    API -->|SMTP, webhooks| AL[Email, Discord, Slack]
+```
+
+| Part | Folder | Technology | Responsibility |
+|---|---|---|---|
+| Frontend | `/frontend` | React, Vite, TypeScript, Tailwind | Dashboard, forms, charts, public status page |
+| Backend | `/backend-csharp` | .NET 10 Web API, EF Core, SignalR | Auth, CRUD, monitoring engine, alerts, plan limits |
+| ML service | `/ml-python` | FastAPI, Pandas, NumPy, scikit-learn, Matplotlib | Anomaly detection and PDF/PNG reports |
+| Database | Docker | PostgreSQL | Users, monitors, logs, incidents |
+| Docs | `/docs` | Markdown | API, DSA, ML, deployment, viva notes |
+
+## 2. Backend structure
+
+```
+/backend-csharp
+  /Controllers        REST endpoints
+  /Services           Auth, monitors, alerts, reports, plan limits
+  /Monitoring         BackgroundService, checkers, incident logic, SSRF guard
+  /DataStructures     CustomMinHeap, CircularBuffer, DomainTrie
+  /Hubs               SignalR hub
+  /Data               DbContext, entities, migrations
+  /Tests
+```
+
+Controllers stay thin and call services. Only the monitoring engine writes `PingLogs` and `Incidents`.
+
+## 3. Data model
+
+| Table | Main columns |
+|---|---|
+| Users | Id, Email, PasswordHash, Plan (Free or Pro), CreatedAt |
+| Monitors | Id, UserId, Name, Url, IntervalSeconds, Status, IsPublic, Slug, CreatedAt |
+| PingLogs | Id, MonitorId, Timestamp, LatencyMs, StatusCode, Success, Error |
+| Incidents | Id, MonitorId, StartedAt, EndedAt, Reason |
+
+`PingLogs` has an index on `(MonitorId, Timestamp)` and a 30-day retention job, because a Pro user with 50 monitors checked every 30 seconds creates about 144,000 rows per day.
+
+## 4. Monitoring engine
+
+1. On startup, load all active monitors and push them into `CustomMinHeap` ordered by `NextCheckTime`.
+2. A loop takes the earliest due monitor, runs the check, saves a `PingLog`, adds the result to its `CircularBuffer` and re-inserts the monitor with the next time.
+3. Checks run with limited concurrency so slow sites do not stall the schedule.
+4. A check combines:
+   - `HttpClient` for status code and latency (the main signal)
+   - `Dns` for resolution time
+   - ICMP `Ping` as an extra signal only; a failed ping alone never means down
+   - `SslStream` to read the certificate expiry date
+5. After 3 consecutive failures an incident opens and alerts are sent. The first success closes it.
+6. Create, update and delete requests update the heap and the trie.
+7. After a restart, buffers are rebuilt from recent `PingLogs`.
+
+## 5. Custom data structures
+
+| Structure | Used for | Main operations |
+|---|---|---|
+| `CustomMinHeap` | Scheduling by next check time | Insert O(log n), extract-min O(log n), peek O(1) |
+| `CircularBuffer` | Last 50 results per monitor | Add O(1), read recent O(k) |
+| `DomainTrie` | Autocomplete search | Insert O(L), prefix search O(L) plus the matches returned |
+
+n is the number of monitors and L is the length of the text. The shared structures must be thread-safe. Details live in `docs/DSA.md`.
+
+## 6. Real-time updates
+
+SignalR groups connections by user. After each check the backend sends the status and latency of that monitor only to its owner. The frontend also handles reconnection and loads the latest values over REST when it connects.
+
+## 7. Alerts
+
+When an incident opens or closes, or an anomaly is reported, the alert service sends:
+
+- email through Gmail SMTP with an app password (until a domain is verified for a mail provider)
+- Discord and Slack webhooks, accepted only from official hosts
+
+Each event is sent once. A failing alert channel is logged and never stops monitoring.
+
+## 8. ML service
+
+The C# backend calls the FastAPI service periodically and for report requests.
+
+- **Anomaly detection:** clean latency data with Pandas and NumPy, then score it with `IsolationForest`. A minimum amount of data per monitor is required, and results are compared with a z-score baseline in `docs/ML.md`.
+- **Reports:** Matplotlib creates weekly uptime and response-time charts as PDF or PNG.
+- The service is not public. Requests need an internal API key.
+- If it is offline, monitoring and alerts continue without anomaly warnings.
+
+The service detects unusual latency. It does not predict crashes.
+
+## 9. Public status pages
+
+`/status/{slug}` shows current status, 30-day uptime and recent incidents for monitors marked public. It never exposes emails, webhooks or private monitors. Without a purchased domain the address is `your-app.vercel.app/status/{slug}`.
+
+## 10. Plans and limits
+
+| Plan | Monitors | Minimum interval | Anomaly alerts |
+|---|---|---|---|
+| Free | 5 | 5 minutes | No |
+| Pro | 50 | 30 seconds | Yes |
+
+Limits are enforced in the backend, never only in the UI. Pro is assigned manually until a payment provider is added.
+
+## 11. Security
+
+- Passwords are hashed; JWT is validated on every protected endpoint and on SignalR.
+- Every query is scoped to the logged-in user.
+- **SSRF protection:** only `http` and `https`; block loopback, private, link-local and cloud metadata addresses when connecting, including after redirects.
+- Rate limiting on login and registration; restricted CORS.
+- Secrets come from environment variables and are never committed.
+- PostgreSQL and the ML service are not exposed to the internet.
+
+## 12. Deployment
+
+```mermaid
+flowchart LR
+    B[Browser] --> VE[Vercel - React app]
+    B --> RP[Reverse proxy with HTTPS on VPS]
+    RP --> API[C# API container]
+    API --> DB[(PostgreSQL container)]
+    API --> ML[Python container]
+```
+
+- The React app is on Vercel. The free Hobby plan is for non-commercial use, so move to a paid plan or the VPS when the product is commercial.
+- The API, ML service, PostgreSQL and reverse proxy run with Docker Compose on one VPS.
+- A free subdomain and automatic certificates provide HTTPS until a domain is purchased.
+- A scheduled backup script dumps the database.
+
+## 13. Known limitations
+
+- One server and one region, so a regional network problem can look like downtime.
+- Check intervals are limited by VPS capacity; load-test before promising 30 seconds to many users.
+- The anomaly model needs history, so new monitors do not get warnings at first.
+- There is no billing until a payment provider is added.
+- A restart can delay a few checks while the engine reloads.

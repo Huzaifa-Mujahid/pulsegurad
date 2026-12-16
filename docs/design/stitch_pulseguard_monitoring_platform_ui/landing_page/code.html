@@ -1,0 +1,311 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PulseGuard — Uptime monitoring with predictive latency intelligence</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'status-operational': '#10B981',
+        'status-degraded': '#F59E0B',
+        'status-down': '#EF4444',
+        'light-primary': '#09090B',
+        'light-on-primary': '#FFFFFF',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#09090B',
+        'light-surface-card': '#FAFAFA',
+        'light-on-surface-card': '#09090B',
+        'light-surface-muted': '#F4F4F5',
+        'light-on-surface-muted': '#52525B',
+        'light-border': '#E4E4E7',
+        'light-text-muted': '#71717A',
+        'dark-primary': '#FAFAFA',
+        'dark-on-primary': '#09090B',
+        'dark-surface': '#09090B',
+        'dark-on-surface': '#FAFAFA',
+        'dark-surface-card': '#121215',
+        'dark-on-surface-card': '#FAFAFA',
+        'dark-surface-muted': '#18181B',
+        'dark-on-surface-muted': '#A1A1AA',
+        'dark-border': '#27272A',
+        'dark-text-muted': '#A1A1AA',
+      },
+      borderRadius: {
+        'button': '6px',
+        'card': '8px',
+        'input': '8px',
+        'sm': '4px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'metric': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'metric-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'metric-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'metric-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-light-surface text-light-on-surface dark:bg-dark-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col bg-light-surface dark:bg-dark-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Top Navigation -->
+    <header class="h-16 border-b border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface">
+      <div class="max-w-6xl mx-auto h-full px-gutter-lg flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-5 h-5 text-light-on-surface dark:text-dark-on-surface" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="15" height="15" rx="3.5"></rect>
+            <path d="M5.5 10.5H7.8L9.2 6.8L11.2 13.2L12.6 10.5H14.5"></path>
+          </svg>
+          <span class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-sm">PulseGuard</span>
+        </div>
+
+        <nav aria-label="Site navigation" class="flex items-center gap-gutter-lg font-label text-label-md text-light-text-muted dark:text-dark-text-muted">
+          <a href="#preview" class="hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors" data-design-text-token="label-md">Product</a>
+          <a href="#pricing" class="hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors" data-design-text-token="label-md">Pricing</a>
+          <a href="#" class="hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors" data-design-text-token="label-md">Status</a>
+        </nav>
+
+        <div class="flex items-center gap-gutter-sm">
+          <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Toggle color theme" class="inline-flex items-center justify-center w-8 h-8 rounded-button border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface-card text-light-text-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+            <svg class="w-4 h-4 hidden dark:block" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="3"></circle>
+              <path d="M8 1.5v1.2M8 13.3v1.2M1.5 8h1.2M13.3 8h1.2M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9"></path>
+            </svg>
+            <svg class="w-4 h-4 block dark:hidden" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13.5 9.8A5.5 5.5 0 0 1 6.2 2.5a5.5 5.5 0 1 0 7.3 7.3Z"></path>
+            </svg>
+          </button>
+
+          <a href="#" class="px-3 py-1.5 rounded-button font-label text-label-md text-light-text-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors" data-design-text-token="label-md">Sign in</a>
+          <a href="#" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center px-3.5 py-1.5 rounded-button bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-md transition-opacity duration-state-change">
+            <span data-design-text-token="label-md">Start Monitoring</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <!-- Editorial SaaS Hero -->
+    <main class="flex-1">
+      <section class="max-w-6xl mx-auto px-gutter-lg pt-section pb-gutter-xl flex flex-col items-center text-center">
+        <h1 class="font-display text-display-lg text-light-on-surface dark:text-dark-on-surface max-w-3xl text-balance" data-design-text-token="display-lg">
+          Uptime monitoring with predictive latency intelligence.
+        </h1>
+        <p class="font-body text-body-lg text-light-text-muted dark:text-dark-text-muted max-w-xl mt-gutter-md text-pretty" data-design-text-token="body-lg">
+          Sub-minute HTTP, ICMP, and TCP checks across 24 global regions. Catch response-time drift before it becomes an outage.
+        </p>
+
+        <div class="mt-gutter-lg flex items-center gap-gutter-sm">
+          <a href="#" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center px-5 py-2.5 rounded-button bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-lg transition-opacity duration-state-change">
+            <span data-design-text-token="label-lg">Start Monitoring</span>
+          </a>
+          <a href="#pricing" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center px-5 py-2.5 rounded-button border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-muted dark:hover:bg-dark-surface-muted font-label text-label-lg transition-colors duration-state-change">
+            <span data-design-text-token="label-lg">View Pricing</span>
+          </a>
+        </div>
+
+        <!-- Crisp Browser Frame Previewing Light Mode Dashboard -->
+        <div id="preview" class="w-full max-w-5xl mt-section rounded-card border border-light-border dark:border-dark-border bg-light-surface overflow-hidden text-left">
+          <!-- Browser Chrome -->
+          <div class="h-10 px-4 border-b border-light-border bg-light-surface-card flex items-center justify-between">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full border border-light-border bg-light-surface"></span>
+              <span class="w-2.5 h-2.5 rounded-full border border-light-border bg-light-surface"></span>
+              <span class="w-2.5 h-2.5 rounded-full border border-light-border bg-light-surface"></span>
+            </div>
+            <div class="px-3 py-1 rounded-sm border border-light-border bg-light-surface font-body text-body-sm text-light-text-muted tabular-nums">
+              app.pulseguard.io/monitors
+            </div>
+            <div class="w-10"></div>
+          </div>
+
+          <!-- Embedded Light Mode Dashboard Snapshot -->
+          <div class="grid grid-cols-[180px_1fr_220px] bg-light-surface text-light-on-surface">
+            <div class="border-r border-light-border p-4 flex flex-col gap-1.5">
+              <div class="flex items-center gap-2 px-2 py-1.5 rounded-button bg-light-surface-muted font-label text-label-sm">Monitors</div>
+              <div class="px-2 py-1.5 font-label text-label-sm text-light-text-muted">Incidents</div>
+              <div class="px-2 py-1.5 font-label text-label-sm text-light-text-muted">Status Pages</div>
+              <div class="px-2 py-1.5 font-label text-label-sm text-light-text-muted">Analytics</div>
+            </div>
+
+            <div class="p-6 flex flex-col gap-4">
+              <div class="flex items-center justify-between">
+                <span class="font-headline text-headline-md" data-design-text-token="headline-md">Monitors</span>
+                <button type="button" tabindex="-1" class="px-2.5 py-1 rounded-button bg-light-primary text-light-on-primary font-label text-label-sm">+ Add Monitor</button>
+              </div>
+              <div class="rounded-card border border-light-border bg-light-surface-card divide-y divide-light-border">
+                <div class="p-3.5 flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-status-operational"></span>
+                    <div>
+                      <div class="font-label text-label-md">zoverex.com</div>
+                      <div class="font-body text-body-sm text-light-text-muted">HTTPS • Checked every 30s</div>
+                    </div>
+                  </div>
+                  <span class="font-metric text-metric-sm tabular-nums">99.98%</span>
+                </div>
+                <div class="p-3.5 flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-status-operational"></span>
+                    <div>
+                      <div class="font-label text-label-md">api.zoverex.com</div>
+                      <div class="font-body text-body-sm text-light-text-muted">HTTPS • Latency trending up</div>
+                    </div>
+                  </div>
+                  <span class="font-metric text-metric-sm tabular-nums">99.99%</span>
+                </div>
+                <div class="p-3.5 flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-status-operational"></span>
+                    <div>
+                      <div class="font-label text-label-md">auth.zoverex.com</div>
+                      <div class="font-body text-body-sm text-light-text-muted">HTTPS • Checked every 30s</div>
+                    </div>
+                  </div>
+                  <span class="font-metric text-metric-sm tabular-nums">100.00%</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="border-l border-light-border p-5 flex flex-col gap-3">
+              <span class="font-label text-label-sm text-light-text-muted">Overview</span>
+              <div class="border-t border-light-border pt-3 flex items-center justify-between">
+                <span class="font-body text-body-sm text-light-text-muted">Operational</span>
+                <span class="font-metric text-metric-sm tabular-nums">12</span>
+              </div>
+              <div class="border-t border-light-border pt-3 flex flex-col">
+                <span class="font-body text-body-sm text-light-text-muted">Uptime (24h)</span>
+                <span class="font-metric text-metric-md tabular-nums">99.98%</span>
+              </div>
+              <div class="border-t border-light-border pt-3 flex flex-col">
+                <span class="font-body text-body-sm text-light-text-muted">Avg Response</span>
+                <span class="font-metric text-metric-md tabular-nums">134 ms</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2-Column Pricing Comparison -->
+      <section id="pricing" class="max-w-4xl mx-auto px-gutter-lg py-section">
+        <div class="text-center mb-gutter-xl">
+          <h2 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">Simple, transparent pricing</h2>
+          <p class="font-body text-body-md text-light-text-muted dark:text-dark-text-muted mt-2" data-design-text-token="body-md">Start monitoring in seconds. Upgrade when your infrastructure scales.</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-gutter-lg items-stretch">
+          <!-- Starter Plan -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-card border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface-card p-gutter-xl flex flex-col justify-between gap-gutter-lg">
+            <div>
+              <h3 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Starter</h3>
+              <p class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted mt-1" data-design-text-token="body-sm">For personal projects and side apps.</p>
+              <div class="mt-gutter-lg font-metric text-metric-lg text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="metric-lg">Free</div>
+
+              <ul class="mt-gutter-lg flex flex-col gap-3 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                <li class="flex items-center gap-2.5">
+                  <svg class="w-4 h-4 text-light-on-surface dark:text-dark-on-surface shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"></path></svg>
+                  <span data-design-text-token="body-sm">Up to 5 monitors</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <svg class="w-4 h-4 text-light-on-surface dark:text-dark-on-surface shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"></path></svg>
+                  <span data-design-text-token="body-sm">5-minute check interval</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <svg class="w-4 h-4 text-light-on-surface dark:text-dark-on-surface shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"></path></svg>
+                  <span data-design-text-token="body-sm">1 public status page</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <svg class="w-4 h-4 text-light-on-surface dark:text-dark-on-surface shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"></path></svg>
+                  <span data-design-text-token="body-sm">Email &amp; webhook alerts</span>
+                </li>
+              </ul>
+            </div>
+
+            <a href="#" class="w-full py-2.5 px-4 rounded-button border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface text-center font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-muted dark:hover:bg-dark-surface-muted transition-colors duration-state-change">
+              <span data-design-text-token="label-md">Get Started</span>
+            </a>
+          </article>
+
+          <!-- Pro Plan -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-card border border-light-primary dark:border-dark-primary bg-light-surface-card dark:bg-dark-surface-card p-gutter-xl flex flex-col justify-between gap-gutter-lg">
+            <div>
+              <h3 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Pro</h3>
+              <p class="font-body text-body-sm text-light-text-muted dark:text-dark-text-muted mt-1" data-design-text-token="body-sm">For production teams and critical APIs.</p>
+              <div class="mt-gutter-lg font-metric text-metric-lg text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="metric-lg">$19/mo</div>
+
+              <ul class="mt-gutter-lg flex flex-col gap-3 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                <li class="flex items-center gap-2.5">
+                  <svg class="w-4 h-4 text-light-on-surface dark:text-dark-on-surface shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"></path></svg>
+                  <span data-design-text-token="body-sm">50 monitors across 24 regions</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <svg class="w-4 h-4 text-light-on-surface dark:text-dark-on-surface shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"></path></svg>
+                  <span data-design-text-token="body-sm">30-second check interval</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <svg class="w-4 h-4 text-light-on-surface dark:text-dark-on-surface shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"></path></svg>
+                  <span data-design-text-token="body-sm">Predictive latency anomaly alerts</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <svg class="w-4 h-4 text-light-on-surface dark:text-dark-on-surface shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"></path></svg>
+                  <span data-design-text-token="body-sm">Custom domain status pages &amp; PDF reports</span>
+                </li>
+              </ul>
+            </div>
+
+            <a href="#" class="w-full py-2.5 px-4 rounded-button bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary text-center font-label text-label-md hover:opacity-90 transition-opacity duration-state-change">
+              <span data-design-text-token="label-md">Start Monitoring</span>
+            </a>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>

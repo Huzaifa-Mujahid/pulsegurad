@@ -1,0 +1,142 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In — PulseGuard</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'status-operational': '#10B981',
+        'status-degraded': '#F59E0B',
+        'status-down': '#EF4444',
+        'light-primary': '#09090B',
+        'light-on-primary': '#FFFFFF',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#09090B',
+        'light-surface-card': '#FAFAFA',
+        'light-on-surface-card': '#09090B',
+        'light-surface-muted': '#F4F4F5',
+        'light-on-surface-muted': '#52525B',
+        'light-border': '#E4E4E7',
+        'light-text-muted': '#71717A',
+        'dark-primary': '#FAFAFA',
+        'dark-on-primary': '#09090B',
+        'dark-surface': '#09090B',
+        'dark-on-surface': '#FAFAFA',
+        'dark-surface-card': '#121215',
+        'dark-on-surface-card': '#FAFAFA',
+        'dark-surface-muted': '#18181B',
+        'dark-on-surface-muted': '#A1A1AA',
+        'dark-border': '#27272A',
+        'dark-text-muted': '#A1A1AA',
+      },
+      borderRadius: {
+        'button': '6px',
+        'card': '8px',
+        'input': '8px',
+        'sm': '4px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'metric': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'metric-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'metric-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'metric-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-light-surface text-light-on-surface dark:bg-dark-surface dark:text-dark-on-surface font-body antialiased">
+  <main class="min-h-[1024px] flex flex-col items-center justify-center p-gutter-lg bg-light-surface dark:bg-dark-surface relative" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Top-right theme toggle -->
+    <div class="absolute top-gutter-lg right-gutter-lg">
+      <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Toggle color theme" class="inline-flex items-center justify-center w-8 h-8 rounded-button border border-light-border dark:border-dark-border bg-light-surface dark:bg-dark-surface-card text-light-text-muted dark:text-dark-text-muted hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+        <svg class="w-4 h-4 hidden dark:block" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="8" cy="8" r="3"></circle>
+          <path d="M8 1.5v1.2M8 13.3v1.2M1.5 8h1.2M13.3 8h1.2M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9"></path>
+        </svg>
+        <svg class="w-4 h-4 block dark:hidden" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M13.5 9.8A5.5 5.5 0 0 1 6.2 2.5a5.5 5.5 0 1 0 7.3 7.3Z"></path>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Ultra-minimal centered form (380px wide) -->
+    <section class="w-full max-w-[380px] flex flex-col gap-gutter-lg">
+      <div class="flex flex-col items-center text-center gap-3">
+        <div class="flex items-center gap-2">
+          <svg class="w-6 h-6 text-light-on-surface dark:text-dark-on-surface" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="15" height="15" rx="3.5"></rect>
+            <path d="M5.5 10.5H7.8L9.2 6.8L11.2 13.2L12.6 10.5H14.5"></path>
+          </svg>
+          <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">PulseGuard</span>
+        </div>
+        <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface mt-1" data-design-text-token="headline-lg">Sign in to your account</h1>
+      </div>
+
+      <form class="flex flex-col gap-gutter-md">
+        <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Email</span>
+          <input type="email" placeholder="elena@zoverex.com" autocomplete="email" class="w-full px-3 py-2 rounded-input bg-light-surface dark:bg-dark-surface-card text-light-on-surface dark:text-dark-on-surface placeholder:text-light-text-muted dark:placeholder:text-dark-text-muted border border-light-border dark:border-dark-border focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-0 font-body text-body-md transition-colors duration-state-change">
+        </label>
+
+        <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="password" class="flex flex-col gap-1.5">
+          <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Password</span>
+          <input type="password" placeholder="••••••••••••" autocomplete="current-password" class="w-full px-3 py-2 rounded-input bg-light-surface dark:bg-dark-surface-card text-light-on-surface dark:text-dark-on-surface placeholder:text-light-text-muted dark:placeholder:text-dark-text-muted border border-light-border dark:border-dark-border focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-0 font-body text-body-md transition-colors duration-state-change">
+        </label>
+
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full py-2.5 px-4 rounded-button bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90 active:opacity-80 font-label text-label-md transition-opacity duration-state-change mt-1">
+          <span data-design-text-token="label-md">Continue</span>
+        </button>
+      </form>
+    </section>
+  </main>
+
+
+</body></html>
