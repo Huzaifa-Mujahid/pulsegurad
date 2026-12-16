@@ -8,6 +8,10 @@
     <AssemblyName>PulseGuard.Api</AssemblyName>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="PulseGuard.Tests" />
+  </ItemGroup>
+
   <!-- Tests live in backend-csharp/Tests with their own project file. -->
   <ItemGroup>
     <Compile Remove="Tests/**" />

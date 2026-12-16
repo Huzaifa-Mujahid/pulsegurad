@@ -10,10 +10,11 @@ consecutive failures, sends alerts, and shows a live dashboard plus optional pub
 
 ## Current status
 
-Tasks 1–2 are complete: repo setup, PostgreSQL schema + initial migration, JWT auth
-(register/login/me), per-user monitor CRUD, and the custom data structures
-(`CustomMinHeap`, `CircularBuffer`, `DomainTrie`). See `docs/HANDOFF.md`, `docs/API.md`, and
-`docs/DSA.md`.
+Tasks 1–3 are complete: repo setup, PostgreSQL schema + migrations, JWT auth (register/login/me),
+per-user monitor CRUD, the custom data structures (`CustomMinHeap`, `CircularBuffer`,
+`DomainTrie`), and the monitoring engine (heap-scheduled checks, SSRF-safe HTTP/DNS/ICMP/TLS
+probes, incidents after 3 failures, 30-day log retention). See `docs/HANDOFF.md`, `docs/API.md`,
+`docs/DSA.md`, and `docs/architecture.md`.
 
 ## Prerequisites
 
@@ -62,9 +63,11 @@ Invoke-RestMethod http://localhost:5080/api/auth/me -Headers $headers
 dotnet test backend-csharp
 ```
 
-Tests use `WebApplicationFactory` + SQLite in-memory, so they do not need Docker or a running
-PostgreSQL. They cover registration/login/JWT, password hashing, monitor CRUD, per-user isolation,
-validation, and the EF model/index.
+Tests use `WebApplicationFactory` + SQLite in-memory for the API (monitoring disabled there), plus
+monitoring-engine tests with a scripted checker and a temporary SQLite database. They cover
+registration/login/JWT, password hashing, monitor CRUD, per-user isolation, validation, the EF
+model/index, custom data structures, incidents, SSRF blocking, concurrency limiting and log
+retention. They do not need Docker or a running PostgreSQL (and do not call real websites).
 
 ## Project layout
 
@@ -73,10 +76,11 @@ backend-csharp/          .NET 10 Web API
   Controllers/           thin REST controllers (/api/auth, /api/monitors)
   Services/              AuthService, JwtTokenService, MonitorService
   Contracts/             request/response DTOs
+  Monitoring/            MonitoringEngine, WebsiteChecker, SsrfGuard, log retention (Task 3)
   Data/                  DbContext + entities
   DataStructures/        CustomMinHeap, CircularBuffer, DomainTrie (Task 2)
   Migrations/            EF Core migrations (PostgreSQL)
-  Tests/                 xUnit tests
+  Tests/                 xUnit tests (+ Tests/Monitoring for Task 3)
 frontend/                React app (placeholder until Task 4)
 ml-python/               FastAPI ML service (placeholder until Task 7)
 docs/                    architecture, API, handoff, design exports, team plan

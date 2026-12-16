@@ -50,10 +50,13 @@ Controllers stay thin and call services. Only the monitoring engine writes `Ping
 |---|---|
 | Users | Id, Email, PasswordHash, Plan (Free or Pro), CreatedAt |
 | Monitors | Id, UserId, Name, Url, IntervalSeconds, Status, IsPublic, Slug, CreatedAt |
-| PingLogs | Id, MonitorId, Timestamp, LatencyMs, StatusCode, Success, Error |
+| PingLogs | Id, MonitorId, Timestamp, LatencyMs, StatusCode, Success, Error, DnsMs, IcmpReachable, CertificateExpiresAt |
 | Incidents | Id, MonitorId, StartedAt, EndedAt, Reason |
 
-`PingLogs` has an index on `(MonitorId, Timestamp)` and a 30-day retention job, because a Pro user with 50 monitors checked every 30 seconds creates about 144,000 rows per day.
+`DnsMs`, `IcmpReachable` and `CertificateExpiresAt` are nullable extra signals added in Task 3
+(migration `AddPingCheckDetails`). `PingLogs` has an index on `(MonitorId, Timestamp)` and a 30-day
+retention job, because a Pro user with 50 monitors checked every 30 seconds creates about 144,000
+rows per day.
 
 ## 4. Monitoring engine
 
@@ -66,8 +69,17 @@ Controllers stay thin and call services. Only the monitoring engine writes `Ping
    - ICMP `Ping` as an extra signal only; a failed ping alone never means down
    - `SslStream` to read the certificate expiry date
 5. After 3 consecutive failures an incident opens and alerts are sent. The first success closes it.
-6. Create, update and delete requests update the heap and the trie.
-7. After a restart, buffers are rebuilt from recent `PingLogs`.
+   A slow successful check (`SlowThresholdMs`, default 2000 ms) or 1–2 failures show `Degraded`;
+   3 consecutive failures show `Down`; the first success returns to `Operational`/`Degraded` and
+   resets the failure streak.
+6. Create, update and delete requests update the heap and the trie. Updates queue an immediate
+   re-check; an in-flight check for the old URL is discarded.
+7. After a restart, buffers and trailing failure streaks are rebuilt from recent `PingLogs` and
+   open incidents are restored. Checks run on a bounded concurrency semaphore.
+8. SSRF protection re-validates DNS and the resolved IP at socket connection time (including every
+   manual redirect hop); blocked ranges include loopback, private, link-local, CGNAT/metadata,
+   multicast and reserved/documentation ranges for IPv4, IPv6 and IPv4-mapped IPv6.
+9. `PingLogRetentionService` sweeps `PingLogs` older than 30 days (configurable) every hour.
 
 ## 5. Custom data structures
 

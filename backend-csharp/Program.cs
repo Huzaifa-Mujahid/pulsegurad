@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using PulseGuard.Data;
 using PulseGuard.Data.Entities;
+using PulseGuard.Monitoring;
 using PulseGuard.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -51,6 +52,16 @@ builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<MonitorService>();
+
+// Monitoring engine (Task 3): custom heap scheduling, SSRF-safe checks, incident tracking, retention.
+builder.Services.AddOptions<MonitoringOptions>()
+    .Configure<IConfiguration>((options, configuration) =>
+        configuration.GetSection(MonitoringOptions.SectionName).Bind(options));
+builder.Services.AddSingleton<SsrfGuard>();
+builder.Services.AddSingleton<IWebsiteChecker, WebsiteChecker>();
+builder.Services.AddSingleton<MonitoringEngine>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<MonitoringEngine>());
+builder.Services.AddHostedService<PingLogRetentionService>();
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

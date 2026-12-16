@@ -1,8 +1,9 @@
-# PulseGuard — Backend API (Task 1)
+# PulseGuard — Backend API (Tasks 1–3)
 
 > Every endpoint is under `/api`. JSON bodies use **camelCase**. All timestamps are **UTC**
 > (ISO-8601, e.g. `2026-12-16T10:15:30.1234567+00:00`).
-> Enums (`plan`, `status`) are serialized as **strings**.
+> Enums (`plan`, `status`) are serialized as **strings**. Task 3 added the monitoring engine but
+> **no new REST endpoints**.
 
 ## Conventions
 
@@ -131,8 +132,8 @@ Lists the logged-in user's monitors, newest first.
 | `404 Not Found` | Not found **or** owned by another user |
 
 ### `POST /api/monitors`
-Creates a monitor owned by the logged-in user. New monitors start as `status = Pending` until the
-monitoring engine (Task 3) performs the first check.
+Creates a monitor owned by the logged-in user. New monitors start as `status = Pending` and are
+queued for an immediate first check by the monitoring engine (Task 3).
 
 **Request**
 ```json
@@ -159,7 +160,8 @@ monitoring engine (Task 3) performs the first check.
 
 ### `PUT /api/monitors/{id}`
 Replaces a monitor's editable fields (same body/validation as `POST`). `status`, `createdAt`, `id`
-and ownership do not change.
+and ownership do not change. The monitoring engine updates the schedule and queues an immediate
+re-check with the new URL/interval; a check already in flight for the old URL is discarded.
 
 | Status | Meaning |
 |---|---|
@@ -168,7 +170,8 @@ and ownership do not change.
 | `404 Not Found` | Not found **or** owned by another user |
 
 ### `DELETE /api/monitors/{id}`
-Deletes a monitor. Related `PingLogs` and `Incidents` are removed by cascade.
+Deletes a monitor. Related `PingLogs` and `Incidents` are removed by cascade, and the monitoring
+engine removes the monitor from its schedule (any in-flight check result is discarded).
 
 | Status | Meaning |
 |---|---|
@@ -177,9 +180,31 @@ Deletes a monitor. Related `PingLogs` and `Incidents` are removed by cascade.
 
 ---
 
+## Monitoring engine behaviour (Task 3 — background, no REST endpoints)
+
+- **Statuses:** `Pending` until the first check. Successful check below `SlowThresholdMs` (default
+  2000 ms) → `Operational`; slow success or 1–2 consecutive failures → `Degraded`; 3 consecutive
+  failures → `Down` and one incident opens. First success closes the incident, resets the failure
+  streak, and sets `Operational` (or `Degraded` if still slow).
+- **PingLogs:** each check saves `Timestamp`, `LatencyMs`, `StatusCode`, `Success`, `Error` (max
+  500 chars) plus nullable `DnsMs`, `IcmpReachable` (informational only — ICMP never decides
+  success) and `CertificateExpiresAt` (HTTPS certificate expiry, checked with `SslStream`).
+- **SSRF:** only `http`/`https`; loopback, private, link-local, CGNAT/metadata and reserved
+  addresses are rejected after DNS resolution and again at socket connection time, including every
+  redirect hop.
+- **Retention:** `PingLogs` older than 30 days (configurable) are deleted periodically.
+- **Config:** `Monitoring__Enabled` (default `true`), `RequestTimeoutSeconds=10`,
+  `MaxConcurrentChecks=10`, `SlowThresholdMs=2000`, `EnableIcmp=true`, `IcmpTimeoutMs=2000`,
+  `MaxRedirects=5`, `LogRetentionDays=30`, `RetentionSweepMinutes=60`.
+- **Not yet exposed:** there is no REST endpoint yet to read a monitor's recent logs/incidents
+  (Task 4 frontend can add one if needed) and no alerts/SignalR yet (Task 5).
+
+---
+
 ## Planned endpoints (later tasks, not implemented yet)
 
-- Task 2–3: none public (internal data structures + monitoring engine).
-- Task 5: `PUT /api/alerts/settings`, `POST /api/alerts/test`, `GET /api/alerts/settings`.
+- Task 4: dashboard/monitor-detail read endpoints if needed (e.g. recent ping logs + incidents),
+  scoped to the logged-in user.
+- Task 5: `PUT /api/alerts/settings`, `POST /api/alerts/test`, `GET /api/alerts/settings`; SignalR hub.
 - Task 6: `GET /api/monitors/search?q=...`, public `GET /api/status/{slug}`.
 - Task 7–8: ML anomaly endpoints via backend, `GET /api/reports/weekly?format=pdf|png`.

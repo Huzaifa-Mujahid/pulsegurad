@@ -17,4 +17,13 @@ public class PingLog
     public bool Success { get; set; }
 
     public string? Error { get; set; }
+
+    /// <summary>DNS resolution time in milliseconds, when resolution ran.</summary>
+    public int? DnsMs { get; set; }
+
+    /// <summary>ICMP reachability as an extra signal only — never the sole reason a check fails.</summary>
+    public bool? IcmpReachable { get; set; }
+
+    /// <summary>UTC expiry of the HTTPS certificate, read with SslStream (null for http or probe failure).</summary>
+    public DateTimeOffset? CertificateExpiresAt { get; set; }
 }

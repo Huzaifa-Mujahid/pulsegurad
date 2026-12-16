@@ -97,9 +97,18 @@ namespace PulseGuard.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<DateTimeOffset?>("CertificateExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("DnsMs")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Error")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<bool?>("IcmpReachable")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("LatencyMs")
                         .HasColumnType("integer");

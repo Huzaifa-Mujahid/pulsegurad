@@ -55,6 +55,9 @@ public class PulseGuardDbContext(DbContextOptions<PulseGuardDbContext> options) 
             entity.Property(p => p.LatencyMs).IsRequired();
             entity.Property(p => p.Success).IsRequired();
             entity.Property(p => p.Error).HasMaxLength(500);
+            entity.Property(p => p.DnsMs);
+            entity.Property(p => p.IcmpReachable);
+            entity.Property(p => p.CertificateExpiresAt);
 
             // Hot path: recent results for one monitor, oldest first.
             entity.HasIndex(p => new { p.MonitorId, p.Timestamp })

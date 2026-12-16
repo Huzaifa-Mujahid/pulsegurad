@@ -2,6 +2,103 @@
 
 > Update this file at the end of every task. Newest entry on top.
 
+## Task 3 — Monitoring engine ✅ (Abdullah)
+
+**Branch:** `main` (user asked to commit/push directly to `main` instead of creating `task-3-engine`)
+**Owner:** Abdullah (`imabdullah-dev` / `imabdullahzahid1@gmail.com`)
+
+### What was done
+
+- `backend-csharp/Monitoring/MonitoringEngine.cs` — singleton `BackgroundService`:
+  - On startup/reload (`InitializeAsync`): loads every monitor from the database, pushes all into
+    `CustomMinHeap` (`NextCheckTime = now`), restores each monitor's last 50 `PingLogs` into its
+    `CircularBuffer<CheckResult>`, restores trailing consecutive-failure count and any open incident.
+  - `MonitorService` calls `NotifyMonitorCreated` / `NotifyMonitorUpdated` / `NotifyMonitorDeleted`
+    after save, so the heap and runtime state follow API changes immediately. Updates queue an
+    immediate re-check; an in-flight check for the old URL is discarded via a runtime version.
+  - Checks run through `IWebsiteChecker`; `SemaphoreSlim` limits concurrency
+    (`Monitoring:MaxConcurrentChecks`, default 10). `CheckMonitorAsync` saves `PingLogs`, updates
+    `Monitor.Status`, opens/closes incidents, adds the result to the 50-item ring buffer and
+    re-inserts the next check time into the heap.
+  - **Status rules:** `Pending` until first result; success below `SlowThresholdMs` (default 2000)
+    → `Operational`; slow success or 1–2 consecutive failures → `Degraded`; 3 consecutive failures
+    → `Down` + one open incident; first success resets the streak, closes the open incident and
+    sets `Operational`/`Degraded` (slow). Existing open incidents are never duplicated.
+- `backend-csharp/Monitoring/SsrfGuard.cs` — SSRF protection:
+  - only `http`/`https`, host required, no embedded credentials, blocks `localhost`/`*.localhost`
+    and known metadata hostnames;
+  - blocks loopback, private, link-local, CGNAT/metadata (`169.254.169.254`, `100.100.100.200`,
+    `fd00:ec2::254`), multicast/reserved/documentation ranges for IPv4, IPv6 and IPv4-mapped IPv6;
+  - `ResolveAllowedAddressesAsync` rejects a host if **any** resolved address is blocked;
+  - `ConnectAsync` resolves and validates, then opens the socket only to the vetted IP.
+    `SocketsHttpHandler.ConnectCallback` calls it at **connection time**, so DNS rebinding is
+    blocked; redirects are followed manually and every hop is re-validated before sending.
+- `backend-csharp/Monitoring/WebsiteChecker.cs` — one check = DNS timing + HTTP GET:
+  - `HttpClient` (SocketsHttpHandler, no auto-redirect, no proxy/cookies) with whole-check timeout
+    (`Monitoring:RequestTimeoutSeconds`, default 10s), up to `Monitoring:MaxRedirects` (default 5),
+    measures latency to response headers and final status code (`2xx/3xx` = success, `4xx/5xx` = failure);
+  - `DnsMs` records resolution time (also persisted);
+  - optional ICMP `Ping` (`Monitoring:EnableIcmp`, default true) is informational only — a failed or
+    unavailable ping never makes a check fail; result stored in nullable `IcmpReachable`;
+  - for `https`, a separate `SslStream` probe (through the SSRF guard) reads the leaf certificate
+    expiry → nullable `CertificateExpiresAt`; probe failure is ignored and never fails the check.
+- `backend-csharp/Monitoring/PingLogRetentionService.cs` — hosted service that deletes `PingLogs`
+  older than `Monitoring:LogRetentionDays` (default **30**) with a set-based SQL `DELETE`
+  (`DeleteExpiredAsync` is public/static so it is unit-tested); sweep interval default 60 minutes.
+- `PingLog` model + migration `20261216181737_AddPingCheckDetails`: three nullable columns
+  `DnsMs` (int?), `IcmpReachable` (bool?), `CertificateExpiresAt` (DateTimeOffset?).
+- `Program.cs` DI: `MonitoringOptions` bound from the `Monitoring` config section, singleton
+  `SsrfGuard`, `IWebsiteChecker → WebsiteChecker`, `MonitoringEngine` + hosted service,
+  `PingLogRetentionService`. `appsettings.json` has defaults; `.env.example` lists optional
+  `Monitoring__*` variables.
+- `TestWebAppFactory` sets `Monitoring:Enabled=false` so API tests do not run network checks;
+  `MonitoringEngineWiringTests` verifies create/update/delete from the API notify the engine.
+- Tests in `backend-csharp/Tests/Monitoring/` (63 new tests): SSRF address/URL/redirect/DNS-rebind
+  blocking, checker behaviour (200/500/ICMP-only failure/redirects/too many redirects), incident
+  open at 3 failures + close on first success + no duplicates + streak reset, slow-response
+  `Degraded`, restart reload of buffer/streak/open incident, 50-item buffer bound, notification
+  sync, stale in-flight update discard, concurrency limit (max 2), background loop startup check,
+  retention deletion.
+
+### Verification
+
+```powershell
+dotnet test backend-csharp
+```
+**116 passed, 0 failed** (53 existing Task 1–2 tests + 63 new Task 3 tests).
+
+Also ran a temporary (not committed) real-network smoke test of `WebsiteChecker` against
+`https://example.com`: success, HTTP 200, DNS ms present, certificate expiry read. Migration was
+generated with Npgsql; as with Task 1, **Docker is not installed on this machine**, so the new
+migration was not applied to a live PostgreSQL (it is exercised by SQLite `EnsureCreated` in tests).
+ICMP against a real host and live PostgreSQL/SQLite-independent behaviour are untested.
+
+### Notes for the next person (Task 4 — Aimen, frontend)
+
+- No REST endpoints were added or changed in Task 3. `MonitorResponse` is unchanged; engine results
+  live in `PingLogs` (now also with nullable `DnsMs`, `IcmpReachable`, `CertificateExpiresAt`) and
+  `Incidents`. There is still no REST endpoint to list a monitor's ping logs/incidents — Task 4
+  will likely need to add one (scoped to the logged-in user, `404` for others) and document it in
+  `docs/API.md`.
+- Statuses the UI can show: `Pending`, `Operational`, `Degraded`, `Down` (see status rules above).
+- Run `dotnet ef database update --project backend-csharp` on a machine with Docker/PostgreSQL to
+  apply both migrations (`InitialCreate` + `AddPingCheckDetails`).
+- Integration tests use `Monitoring:Enabled=false`; if the frontend/backend work adds API tests
+  that touch monitors, they inherit that setting. Engine tests live in `Tests/Monitoring/` and use
+  a scripted `IWebsiteChecker` + temp SQLite file.
+- Alerts on incident open/close are **not** implemented yet (Task 5).
+
+### Next up — Task 4 (Aimen): React frontend
+
+Read `CLAUDE.md`, this file, `docs/API.md` first. Build the React/Vite/TS/Tailwind app in
+`frontend/` following `docs/design/` (black/white minimalist, Inter, `#09090B` / `#FFFFFF`):
+register, login, dashboard (status dots, latency bars, uptime), add/edit/delete monitor, monitor
+detail with latency chart and incidents; loading/empty/error states + mobile; API base URL from env.
+Add any missing backend endpoint with tests and update docs. Commit on `task-4-frontend` (or as the
+user directs) and push.
+
+---
+
 ## Task 2 — Custom data structures ✅ (Aliyan)
 
 **Branch:** `task-2-dsa` · **Owner:** Aliyan (`muhammadaliyanshahid` / `jimastronaut@gmail.com`)

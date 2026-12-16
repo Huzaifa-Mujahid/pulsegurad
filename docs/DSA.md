@@ -165,7 +165,8 @@ Tests include concurrent cases:
 
 | Task | Usage |
 |---|---|
-| Task 3 (monitoring engine) | `CustomMinHeap` schedules `NextCheckTime`; `CircularBuffer<PingResult>` keeps the last 50 results per monitor; incidents use the buffer's recent failures |
-| Task 6 (search + status page) | `DomainTrie` backs `GET /api/monitors/search?q=...`; API keeps the trie in sync on monitor create/update/delete |
+| Task 3 (monitoring engine — implemented) | `CustomMinHeap` schedules `NextCheckTime`; `CircularBuffer<CheckResult>` keeps the last 50 results per monitor and is rebuilt from recent `PingLogs` on startup |
+| Task 6 (search + status page) | `DomainTrie` will back `GET /api/monitors/search?q=...`; API will keep the trie in sync on monitor create/update/delete |
 
-No EF entities or REST endpoints were changed in Task 2.
+No EF entities or REST endpoints were changed in Task 2. Task 3 added nullable `PingLog` columns
+(`DnsMs`, `IcmpReachable`, `CertificateExpiresAt`) and the monitoring engine, but no REST endpoints.

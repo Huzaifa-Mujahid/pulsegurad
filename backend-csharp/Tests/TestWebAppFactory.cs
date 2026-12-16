@@ -38,7 +38,9 @@ public class TestWebAppFactory : WebApplicationFactory<Program>
                 ["Jwt:Secret"] = TestJwtSecret,
                 ["Jwt:Issuer"] = "PulseGuard",
                 ["Jwt:Audience"] = "PulseGuard",
-                ["Jwt:ExpiryMinutes"] = "60"
+                ["Jwt:ExpiryMinutes"] = "60",
+                // API tests use fakes/real network nothing; engine and retention are tested separately.
+                ["Monitoring:Enabled"] = "false"
             });
         });
 

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using PulseGuard.Contracts;
 using PulseGuard.Data;
 using PulseGuard.Data.Entities;
+using PulseGuard.Monitoring;
 using Monitor = PulseGuard.Data.Entities.Monitor;
 
 namespace PulseGuard.Services;
@@ -22,7 +23,7 @@ public record MonitorResult(MonitorResultStatus Status, MonitorResponse? Monitor
     public static MonitorResult NotFound() => new(MonitorResultStatus.NotFound);
 }
 
-public class MonitorService(PulseGuardDbContext db)
+public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringEngine)
 {
     public const int MinIntervalSeconds = 30;
     public const int MaxIntervalSeconds = 86400;
@@ -82,6 +83,7 @@ public class MonitorService(PulseGuardDbContext db)
 
         db.Monitors.Add(monitor);
         await db.SaveChangesAsync(ct);
+        monitoringEngine.NotifyMonitorCreated(monitor);
 
         return MonitorResult.Success(ToResponse(monitor));
     }
@@ -105,6 +107,7 @@ public class MonitorService(PulseGuardDbContext db)
         monitor.IntervalSeconds = request.IntervalSeconds;
         monitor.IsPublic = request.IsPublic;
         await db.SaveChangesAsync(ct);
+        monitoringEngine.NotifyMonitorUpdated(monitor);
 
         return MonitorResult.Success(ToResponse(monitor));
     }
@@ -120,6 +123,7 @@ public class MonitorService(PulseGuardDbContext db)
 
         db.Monitors.Remove(monitor);
         await db.SaveChangesAsync(ct);
+        monitoringEngine.NotifyMonitorDeleted(monitorId);
         return true;
     }
 
