@@ -10,8 +10,10 @@ consecutive failures, sends alerts, and shows a live dashboard plus optional pub
 
 ## Current status
 
-Task 1 is complete: repo setup, PostgreSQL schema + initial migration, JWT auth (register/login/me),
-and per-user monitor CRUD. See `docs/HANDOFF.md` and `docs/API.md`.
+Tasks 1–2 are complete: repo setup, PostgreSQL schema + initial migration, JWT auth
+(register/login/me), per-user monitor CRUD, and the custom data structures
+(`CustomMinHeap`, `CircularBuffer`, `DomainTrie`). See `docs/HANDOFF.md`, `docs/API.md`, and
+`docs/DSA.md`.
 
 ## Prerequisites
 
@@ -72,6 +74,7 @@ backend-csharp/          .NET 10 Web API
   Services/              AuthService, JwtTokenService, MonitorService
   Contracts/             request/response DTOs
   Data/                  DbContext + entities
+  DataStructures/        CustomMinHeap, CircularBuffer, DomainTrie (Task 2)
   Migrations/            EF Core migrations (PostgreSQL)
   Tests/                 xUnit tests
 frontend/                React app (placeholder until Task 4)

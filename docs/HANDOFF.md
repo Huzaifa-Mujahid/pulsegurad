@@ -2,6 +2,56 @@
 
 > Update this file at the end of every task. Newest entry on top.
 
+## Task 2 — Custom data structures ✅ (Aliyan)
+
+**Branch:** `task-2-dsa` · **Owner:** Aliyan (`muhammadaliyanshahid` / `jimastronaut@gmail.com`)
+**Base:** branched from `task-1-setup` because Task 1 is not merged into `main` yet. Merge Task 1
+first, then merge/rebase this branch (or merge this branch directly after Task 1's PR).
+
+### What was done
+
+- `backend-csharp/DataStructures/CustomMinHeap.cs` — binary min-heap of `MonitorScheduleItem`
+  (`MonitorId`, `NextCheckTime`). Insert, upsert, peek, extract-min, remove-by-id (via id→index
+  dictionary), contains, snapshot, clear. Ties broken by monitor id. Duplicate id insert throws.
+- `backend-csharp/DataStructures/CircularBuffer.cs` — generic fixed-capacity ring buffer, default
+  capacity **50**, oldest-first snapshot, latest lookup, clear. Overwrites the oldest item when full.
+- `backend-csharp/DataStructures/DomainTrie.cs` — character trie over monitor **names and domains**,
+  case-insensitive prefix search, multiple monitors per name/domain, upsert (re-insert replaces old
+  keys), remove with node pruning, `maxResults` cap.
+- All three are thread-safe (one private lock each) for the shared background-service + API usage.
+- Tests in `backend-csharp/Tests/DataStructures/` (empty, full, duplicate, ordering, pruning,
+  max-results, concurrent inserts/searches/removes/producers-consumers).
+- `docs/DSA.md` — operations, time/space complexity, design notes and viva explanations.
+
+### Verification
+
+```powershell
+dotnet test backend-csharp
+```
+**53 passed, 0 failed** (24 existing Task 1 tests + 29 new data-structure tests).
+
+### Notes for the next person (Task 3 — Abdullah)
+
+- Use `CustomMinHeap` for scheduling. `Insert` throws if a monitor id already exists; use `Upsert`
+  when a monitor's interval changes, `Remove(id)` when a monitor is deleted, and `ExtractMin` for the
+  next due check. `TryPeek`/`TryExtractMin` avoid exceptions when the heap is empty.
+- Use `CircularBuffer<PingResult>` with the default capacity (50) per monitor for recent results.
+- Use `DomainTrie` only when Task 6 adds search; it is not wired into the API yet.
+- No database schema or REST endpoint changes in Task 2. Task 1's migration and endpoints are
+  unchanged.
+- The heap is not persisted; after a restart the engine should reload monitors from the database and
+  re-insert them (Task 3 requirement).
+- Keep new structures from using built-in `PriorityQueue`/`SortedSet`/`SortedDictionary` — that is a
+  hard rule from the assignment and `CLAUDE.md`.
+
+### Next up — Task 3 (Abdullah): Monitoring engine
+
+Read `CLAUDE.md`, this file, `docs/DSA.md`, then build the `BackgroundService` that uses the heap,
+buffer, HttpClient/DNS/ICMP/TLS checks, incidents after 3 failures, SSRF protection, and 30-day log
+retention. Branch: `task-3-engine`.
+
+---
+
 ## Task 1 — Setup, database, auth, monitor CRUD ✅ (Huzaifa)
 
 **Branch:** `task-1-setup` · **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)
