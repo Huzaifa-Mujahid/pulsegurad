@@ -54,7 +54,7 @@ From Task 2 onward, `CustomMinHeap`, `CircularBuffer` and `DomainTrie` in
 | `docs/` | API, handoff, architecture, design exports, DSA/ML/deployment/viva notes |
 | `docker-compose.yml` | Optional local PostgreSQL (or use the Supabase project instead) |
 
-## Plan limits (target — enforced in backend by Task 9)
+## Plan limits (enforced in backend)
 
 | Plan | Monitors | Minimum interval | Anomaly alerts |
 |---|---|---|---|

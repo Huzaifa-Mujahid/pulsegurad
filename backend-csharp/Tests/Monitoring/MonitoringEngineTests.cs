@@ -80,7 +80,7 @@ public class MonitoringEngineTests : IAsyncLifetime
         }
     }
 
-    private async Task<Monitor> SeedMonitorAsync(string url = "https://example.com/health", int intervalSeconds = 60)
+    private async Task<Monitor> SeedMonitorAsync(string url = "https://example.com/health", int intervalSeconds = 300)
     {
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PulseGuardDbContext>();

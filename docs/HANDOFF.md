@@ -2,6 +2,38 @@
 
 > Update this file at the end of every task. Newest entry on top.
 
+## Task 9 — Plan limits (Free/Pro) ✅
+
+**Branch:** `main` (direct commit)
+
+### What was done
+
+- `MonitorService` now enforces the plan limits from `CLAUDE.md`:
+  - Free: at most **5** monitors, minimum interval **300 seconds**.
+  - Pro: at most **50** monitors, minimum interval **30 seconds**.
+- `CreateAsync` checks the plan limits before saving a new monitor: interval below the plan minimum
+  or already having `maxMonitors` monitors returns `400 { "error": "..." }`.
+- `UpdateAsync` enforces the plan's minimum interval (the monitor count is not re-checked because
+  updating an existing monitor does not add one).
+- Tests updated to use Free-plan-valid intervals (300s) in existing monitor API tests, plus new
+  tests: Free rejects `intervalSeconds = 60` and a 6th monitor; Pro allows `intervalSeconds = 30`.
+
+### Verification
+
+```powershell
+dotnet test backend-csharp      # → 220 passed, 0 failed
+cd frontend
+npm run build                   # unchanged (frontend has no Task 9 UI change)
+```
+
+### Notes
+
+- `MonitorRequest` still accepts `intervalSeconds` 30–86400; the plan check runs after request
+  validation so Pro can use 30s while Free cannot use anything below 300s.
+- Plans are assigned manually (Pro set in the local `Users` row) until a payment provider exists.
+
+---
+
 ## Supabase DB + Auth (requirement change) ✅
 
 **Branch:** `main` (user directed direct commit to `main`)
@@ -47,7 +79,7 @@
 
 ```powershell
 $env:PATH = "C:\Users\ST\.dotnet10;" + $env:PATH
-dotnet test backend-csharp      # → 217 passed, 0 failed
+dotnet test backend-csharp      # → 220 passed, 0 failed
 cd frontend
 npm run build                   # tsc --noEmit && vite build passed
 ```

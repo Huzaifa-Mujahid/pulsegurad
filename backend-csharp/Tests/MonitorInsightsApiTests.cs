@@ -23,7 +23,7 @@ public class MonitorInsightsApiTests : IClassFixture<TestWebAppFactory>
         {
             name,
             url,
-            intervalSeconds = 60,
+            intervalSeconds = 300,
             isPublic = false
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);

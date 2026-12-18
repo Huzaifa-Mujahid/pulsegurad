@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using PulseGuard.Data;
+using PulseGuard.Data.Entities;
 
 namespace PulseGuard.Tests;
 
@@ -26,7 +30,7 @@ public class MonitorsApiTests : IClassFixture<TestWebAppFactory>
         {
             name = "Zoverex Production API",
             url = "https://api.zoverex.com/health",
-            intervalSeconds = 60,
+            intervalSeconds = 300,
             isPublic = true
         });
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
@@ -34,7 +38,7 @@ public class MonitorsApiTests : IClassFixture<TestWebAppFactory>
         var id = created.GetProperty("id").GetGuid();
         Assert.Equal("Zoverex Production API", created.GetProperty("name").GetString());
         Assert.Equal("https://api.zoverex.com/health", created.GetProperty("url").GetString());
-        Assert.Equal(60, created.GetProperty("intervalSeconds").GetInt32());
+        Assert.Equal(300, created.GetProperty("intervalSeconds").GetInt32());
         Assert.Equal("Pending", created.GetProperty("status").GetString());
         Assert.True(created.GetProperty("isPublic").GetBoolean());
         Assert.True(created.GetProperty("createdAt").GetDateTimeOffset() <= DateTimeOffset.UtcNow.AddSeconds(5));
@@ -111,7 +115,7 @@ public class MonitorsApiTests : IClassFixture<TestWebAppFactory>
         {
             name = "Hijacked",
             url = "https://evil.example.com",
-            intervalSeconds = 30,
+            intervalSeconds = 300,
             isPublic = true
         });
         Assert.Equal(HttpStatusCode.NotFound, updateB.StatusCode);
@@ -184,5 +188,101 @@ public class MonitorsApiTests : IClassFixture<TestWebAppFactory>
         });
         Assert.Equal(HttpStatusCode.NotFound, update.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/monitors/{randomId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_ForFreePlan_RejectsIntervalBelow300AndMax5Monitors()
+    {
+        var (token, _) = await ApiTestHelpers.CreateUserAsync(
+            _factory.CreateClient(), ApiTestHelpers.UniqueEmail("free-plan"));
+        using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
+
+        // Free plan requires a minimum interval of 300 seconds.
+        var tooShort = await client.PostAsJsonAsync("/api/monitors", new
+        {
+            name = "Too short interval",
+            url = "https://example.com",
+            intervalSeconds = 60
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, tooShort.StatusCode);
+        var tooShortBody = await ApiTestHelpers.ReadJsonAsync(tooShort);
+        Assert.Equal(
+            "IntervalSeconds must be at least 300 for the Free plan.",
+            tooShortBody.GetProperty("error").GetString());
+
+        // Free plan allows at most 5 monitors.
+        for (var i = 0; i < 5; i++)
+        {
+            var create = await client.PostAsJsonAsync("/api/monitors", new
+            {
+                name = $"Monitor {i}",
+                url = $"https://example.com/{i}",
+                intervalSeconds = 300
+            });
+            Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        }
+
+        var sixth = await client.PostAsJsonAsync("/api/monitors", new
+        {
+            name = "Sixth",
+            url = "https://example.com/sixth",
+            intervalSeconds = 300
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, sixth.StatusCode);
+        var sixthBody = await ApiTestHelpers.ReadJsonAsync(sixth);
+        Assert.Equal("This plan allows at most 5 monitors.", sixthBody.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task Create_ForProPlan_Allows30sInterval()
+    {
+        var (token, userId) = await ApiTestHelpers.CreateUserAsync(
+            _factory.CreateClient(), ApiTestHelpers.UniqueEmail("pro-plan"));
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PulseGuardDbContext>();
+            var user = await db.Users.SingleAsync(u => u.Id == userId);
+            user.Plan = UserPlan.Pro;
+            await db.SaveChangesAsync();
+        }
+
+        using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
+        var response = await client.PostAsJsonAsync("/api/monitors", new
+        {
+            name = "Pro monitor",
+            url = "https://example.com",
+            intervalSeconds = 30
+        });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var body = await ApiTestHelpers.ReadJsonAsync(response);
+        Assert.Equal(30, body.GetProperty("intervalSeconds").GetInt32());
+    }
+
+    [Fact]
+    public async Task Update_ForFreePlan_RejectsIntervalBelow300()
+    {
+        var (token, _) = await ApiTestHelpers.CreateUserAsync(
+            _factory.CreateClient(), ApiTestHelpers.UniqueEmail("free-update"));
+        using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
+
+        var create = await client.PostAsJsonAsync("/api/monitors", new
+        {
+            name = "Update target",
+            url = "https://example.com",
+            intervalSeconds = 300
+        });
+        var id = (await ApiTestHelpers.ReadJsonAsync(create)).GetProperty("id").GetGuid();
+
+        var update = await client.PutAsJsonAsync($"/api/monitors/{id}", new
+        {
+            name = "Update target",
+            url = "https://example.com",
+            intervalSeconds = 60
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, update.StatusCode);
+        var body = await ApiTestHelpers.ReadJsonAsync(update);
+        Assert.Equal(
+            "IntervalSeconds must be at least 300 for the Free plan.",
+            body.GetProperty("error").GetString());
     }
 }

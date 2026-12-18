@@ -37,4 +37,5 @@ ml-python/reports/
 Thumbs.db
 .idea/
 .vscode/
+.obsidian/
 *.swp

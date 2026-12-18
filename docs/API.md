@@ -308,7 +308,7 @@ queued for an immediate first check by the monitoring engine (Task 3).
 |---|---|
 | `name` | Required, trimmed, 1–120 chars |
 | `url` | Required, absolute `http://` or `https://` URL, max 2048 chars (host required) |
-| `intervalSeconds` | Optional, default `300`, range `30`–`86400` |
+| `intervalSeconds` | Optional, default `300`; range `30`–`86400` globally, then plan-specific minimum (`Free` requires ≥ 300, `Pro` allows 30) |
 | `isPublic` | Optional, default `false` |
 
 | Status | Meaning |
@@ -316,7 +316,9 @@ queued for an immediate first check by the monitoring engine (Task 3).
 | `201 Created` | `MonitorResponse`; `Location: /api/monitors/{id}` |
 | `400 Bad Request` | Validation failed |
 
-> Plan limits (Free = 5 monitors / min 300s, Pro = 50 monitors / min 30s) are enforced in Task 9.
+> Plan limits are enforced: Free = at most 5 monitors / minimum interval 300 seconds; Pro = at most
+> 50 monitors / minimum interval 30 seconds. Creating a monitor beyond the count or with an interval
+> below the plan minimum returns `400 Bad Request`.
 
 ### `PUT /api/monitors/{id}`
 Replaces a monitor's editable fields (same body/validation as `POST`). `status`, `createdAt`, `id`

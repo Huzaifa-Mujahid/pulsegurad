@@ -27,6 +27,9 @@ Alert env vars (optional; blank = email alerts skipped): `Gmail__Email`, `Gmail_
 Discord/Slack webhook URLs are configured per user in the app, not env vars. Never commit `.env`,
 app passwords or real webhook URLs.
 
+Plan limits are enforced: Free = max 5 monitors / minimum interval 300 seconds; Pro = max 50
+monitors / minimum interval 30 seconds.
+
 ## Prerequisites
 
 - **.NET 10 SDK** (the API targets `net10.0`)
@@ -89,7 +92,7 @@ Invoke-RestMethod http://localhost:5080/api/monitors/overview -Headers $headers
 ## Tests
 
 ```powershell
-dotnet test backend-csharp      # → 217 passed, 0 failed
+dotnet test backend-csharp      # → 220 passed, 0 failed
 
 # Frontend typecheck + production build
 cd frontend

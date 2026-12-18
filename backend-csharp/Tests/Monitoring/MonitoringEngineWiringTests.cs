@@ -27,7 +27,7 @@ public class MonitoringEngineWiringTests : IClassFixture<TestWebAppFactory>
         {
             name = "Wiring monitor",
             url = "https://wiring.example.com/health",
-            intervalSeconds = 60,
+            intervalSeconds = 300,
             isPublic = false
         });
         Assert.Equal(HttpStatusCode.Created, create.StatusCode);
@@ -38,7 +38,7 @@ public class MonitoringEngineWiringTests : IClassFixture<TestWebAppFactory>
         {
             name = "Wiring monitor updated",
             url = "https://wiring.example.com/status",
-            intervalSeconds = 120,
+            intervalSeconds = 300,
             isPublic = true
         });
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
