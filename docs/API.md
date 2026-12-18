@@ -1,9 +1,9 @@
-# PulseGuard — Backend API (Tasks 1–3)
+# PulseGuard — Backend API (Tasks 1–4)
 
 > Every endpoint is under `/api`. JSON bodies use **camelCase**. All timestamps are **UTC**
 > (ISO-8601, e.g. `2026-12-16T10:15:30.1234567+00:00`).
-> Enums (`plan`, `status`) are serialized as **strings**. Task 3 added the monitoring engine but
-> **no new REST endpoints**.
+> Enums (`plan`, `status`) are serialized as **strings**. Task 3 added the monitoring engine;
+> Task 4 added the dashboard/detail read endpoints and CORS for the React frontend.
 
 ## Conventions
 
@@ -15,6 +15,9 @@
   { "error": "Human readable message." }
   ```
 - **Validation errors** return `400` with the same shape. Missing/invalid/expired JWT returns `401`.
+- **CORS:** the API allows the origins configured in `Cors:AllowedOrigins` (appsettings defaults:
+  `http://localhost:5173` and `http://localhost:4173`; override with `Cors__AllowedOrigins__0`, etc.).
+  Any method/header is allowed for those origins (needed for `Authorization` and JSON bodies).
 
 ### Enums
 
@@ -54,6 +57,126 @@
   "status": "Pending",
   "isPublic": false,
   "createdAt": "2026-12-16T10:20:00.0000000+00:00"
+}
+```
+
+**UptimeBucket** (one aggregated time slice)
+```json
+{
+  "startUtc": "2026-12-17T14:50:00.0000000+00:00",
+  "endUtc": "2026-12-17T15:30:00.0000000+00:00",
+  "uptimePercent": 100,
+  "avgLatencyMs": 157.4,
+  "checkCount": 30
+}
+```
+- `uptimePercent` = successful checks ÷ all checks in the slice × 100 (2 decimals); `null` when
+  `checkCount = 0`.
+- `avgLatencyMs` = average latency of **successful** checks only (1 decimal); `null` when there are
+  no successful checks.
+- Slices cover the requested window `[now - hours, now]` split into `buckets` equal parts.
+
+**MonitorOverviewItem**
+```json
+{
+  "id": "8b1d2c3e-4f5a-6b7c-8d9e-0f1a2b3c4d5e",
+  "name": "Zoverex Production API",
+  "url": "https://api.zoverex.com/health",
+  "intervalSeconds": 60,
+  "status": "Operational",
+  "isPublic": false,
+  "uptimePercent": 97.92,
+  "avgLatencyMs": 157.2,
+  "checkCount": 48,
+  "lastCheckedAt": "2026-12-17T15:29:00.0000000+00:00",
+  "lastLatencyMs": 155,
+  "lastSuccess": true,
+  "buckets": ["...UptimeBucket[]"]
+}
+```
+
+**MonitorOverviewResponse**
+```json
+{
+  "hours": 24,
+  "bucketCount": 30,
+  "totalMonitors": 1,
+  "operationalCount": 1,
+  "degradedCount": 0,
+  "downCount": 0,
+  "pendingCount": 0,
+  "uptimePercent": 97.92,
+  "avgLatencyMs": 157.2,
+  "lastCheckedAt": "2026-12-17T15:29:00.0000000+00:00",
+  "monitors": ["...MonitorOverviewItem[]"]
+}
+```
+- Top-level uptime/latency aggregate every in-window check across all of the user's monitors.
+- Monitors are ordered newest first (`createdAt` descending).
+
+**MonitorStatsResponse**
+```json
+{
+  "hours": 24,
+  "slowThresholdMs": 2000,
+  "checkCount": 48,
+  "successCount": 47,
+  "failureCount": 1,
+  "uptimePercent": 97.92,
+  "avgLatencyMs": 157.2,
+  "avgDnsMs": 12,
+  "lastCheckedAt": "2026-12-17T15:29:00.0000000+00:00",
+  "lastLatencyMs": 155,
+  "lastSuccess": true,
+  "lastStatusCode": 200,
+  "lastError": null,
+  "certificateExpiresAt": "2027-03-13T00:00:00.0000000+00:00",
+  "openIncidentCount": 0,
+  "lastIncidentAt": "2026-12-16T12:49:00.0000000+00:00"
+}
+```
+- `last*` fields describe the most recent check in the window (all `null` when no checks).
+- `avgDnsMs` averages non-null `dnsMs` values; `null` when none.
+- `certificateExpiresAt` is the latest non-null certificate expiry seen in the window.
+- `openIncidentCount` counts all incidents of the monitor with `endedAt = null` (not limited to the
+  window); `lastIncidentAt` is the newest incident's `startedAt` (or `null`).
+
+**MonitorLogResponse**
+```json
+{
+  "id": 123,
+  "timestamp": "2026-12-17T15:29:00.0000000+00:00",
+  "latencyMs": 155,
+  "statusCode": 200,
+  "success": true,
+  "error": null,
+  "dnsMs": 8,
+  "icmpReachable": true,
+  "certificateExpiresAt": "2027-03-13T00:00:00.0000000+00:00"
+}
+```
+
+**MonitorIncidentResponse**
+```json
+{
+  "id": "2b3c4d5e-6f70-8a9b-0c1d-2e3f4a5b6c7d",
+  "startedAt": "2026-12-16T12:49:00.0000000+00:00",
+  "endedAt": null,
+  "reason": "3 consecutive failures",
+  "durationSeconds": 480
+}
+```
+- `durationSeconds` = `(endedAt ?? now) - startedAt` in whole seconds, never negative.
+- Incidents are newest first.
+
+**MonitorDetailResponse**
+```json
+{
+  "monitor": {"...": "MonitorResponse"},
+  "stats": {"...": "MonitorStatsResponse"},
+  "series": ["...UptimeBucket[]"],
+  "logs": ["...MonitorLogResponse[]"],
+  "incidents": ["...MonitorIncidentResponse[]"]
 }
 ```
 
@@ -178,6 +301,43 @@ engine removes the monitor from its schedule (any in-flight check result is disc
 | `204 No Content` | Deleted |
 | `404 Not Found` | Not found **or** owned by another user |
 
+### `GET /api/monitors/overview` 🔒
+Dashboard rollup for the logged-in user in one request: status counts, global uptime/average
+latency/last check, and every monitor with its in-window rollup and time buckets.
+
+| Query | Default | Rules |
+|---|---|---|
+| `hours` | `24` | `1`–`720` (30 days) |
+| `buckets` | `30` | `1`–`60` |
+
+| Status | Meaning |
+|---|---|
+| `200 OK` | `MonitorOverviewResponse` (`monitors: []`, counts `0`, nullable metrics `null` for a new user) |
+| `400 Bad Request` | Query out of range or not an integer (`{ "error": "..." }`) |
+| `401 Unauthorized` | Missing/invalid/expired token |
+
+### `GET /api/monitors/{id}/detail` 🔒
+Monitor detail page in one request: the monitor, window stats, latency/uptime `series` for the chart,
+recent check `logs` (newest first) and `incidents` (newest first with computed `durationSeconds`).
+
+| Query | Default | Rules |
+|---|---|---|
+| `hours` | `24` | `1`–`720` |
+| `buckets` | `30` | `1`–`60` |
+| `logLimit` | `50` | `1`–`200` |
+| `incidentLimit` | `20` | `1`–`100` |
+
+| Status | Meaning |
+|---|---|
+| `200 OK` | `MonitorDetailResponse` |
+| `400 Bad Request` | Query out of range or not an integer |
+| `401 Unauthorized` | Missing/invalid/expired token |
+| `404 Not Found` | Monitor does not exist **or** belongs to another user |
+
+> Uptime counts every check in the window (success ÷ total, 2 decimals). Average latency, average DNS
+> and chart latency values only average **successful** checks (timeouts do not skew them). Every
+> query is scoped to the logged-in user.
+
 ---
 
 ## Monitoring engine behaviour (Task 3 — background, no REST endpoints)
@@ -196,15 +356,14 @@ engine removes the monitor from its schedule (any in-flight check result is disc
 - **Config:** `Monitoring__Enabled` (default `true`), `RequestTimeoutSeconds=10`,
   `MaxConcurrentChecks=10`, `SlowThresholdMs=2000`, `EnableIcmp=true`, `IcmpTimeoutMs=2000`,
   `MaxRedirects=5`, `LogRetentionDays=30`, `RetentionSweepMinutes=60`.
-- **Not yet exposed:** there is no REST endpoint yet to read a monitor's recent logs/incidents
-  (Task 4 frontend can add one if needed) and no alerts/SignalR yet (Task 5).
+- **Exposed since Task 4:** `GET /api/monitors/overview` and `GET /api/monitors/{id}/detail` read
+  `PingLogs` and `Incidents` for the logged-in user (see above). Alerts/SignalR are not implemented
+  yet (Task 5).
 
 ---
 
 ## Planned endpoints (later tasks, not implemented yet)
 
-- Task 4: dashboard/monitor-detail read endpoints if needed (e.g. recent ping logs + incidents),
-  scoped to the logged-in user.
 - Task 5: `PUT /api/alerts/settings`, `POST /api/alerts/test`, `GET /api/alerts/settings`; SignalR hub.
 - Task 6: `GET /api/monitors/search?q=...`, public `GET /api/status/{slug}`.
 - Task 7–8: ML anomaly endpoints via backend, `GET /api/reports/weekly?format=pdf|png`.

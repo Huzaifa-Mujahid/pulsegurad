@@ -95,6 +95,8 @@ n is the number of monitors and L is the length of the text. The shared structur
 
 SignalR groups connections by user. After each check the backend sends the status and latency of that monitor only to its owner. The frontend also handles reconnection and loads the latest values over REST when it connects.
 
+**Current state (Task 4):** SignalR is not added yet. The React app polls `GET /api/monitors/overview` (dashboard) and `GET /api/monitors/{id}/detail` (monitor detail) every 15 seconds while the tab is visible, and also refreshes on demand. Those read endpoints are scoped to the logged-in user and return aggregated buckets, logs and incidents in one response.
+
 ## 7. Alerts
 
 When an incident opens or closes, or an anomaly is reported, the alert service sends:

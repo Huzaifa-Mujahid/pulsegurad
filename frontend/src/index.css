@@ -1,0 +1,80 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Light theme tokens (design system: Pure White canvas, #FAFAFA cards, #09090B ink). */
+:root {
+  color-scheme: light;
+  --surface: 255 255 255;
+  --card: 250 250 250;
+  --muted: 244 244 245;
+  --ink: 9 9 11;
+  --subtle: 113 113 122;
+  --hairline: 228 228 231;
+  --primary: 9 9 11;
+  --on-primary: 255 255 255;
+}
+
+/* Dark theme tokens (design system: #09090B canvas, #121215 cards, #FAFAFA ink). */
+.dark {
+  color-scheme: dark;
+  --surface: 9 9 11;
+  --card: 18 18 21;
+  --muted: 24 24 27;
+  --ink: 250 250 250;
+  --subtle: 161 161 170;
+  --hairline: 39 39 42;
+  --primary: 250 250 250;
+  --on-primary: 9 9 11;
+}
+
+@layer base {
+  html {
+    @apply font-sans;
+  }
+
+  body {
+    @apply bg-surface text-ink antialiased;
+  }
+
+  ::selection {
+    @apply bg-primary text-on-primary;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  input[type='search']::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+  }
+}
+
+@layer utilities {
+  .focus-ring {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

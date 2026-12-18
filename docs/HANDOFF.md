@@ -2,6 +2,118 @@
 
 > Update this file at the end of every task. Newest entry on top.
 
+## Task 4 — React frontend ✅ (Aimen)
+
+**Branch:** `main` (user asked to commit/push directly to `main` instead of creating `task-4-frontend`)
+**Owner:** Aimen (`abcdefgayman2006-ai` / `abcdefgayman2006@gmail.com`)
+
+### What was done
+
+- **Missing backend endpoints** (dashboard + detail page need logs/incidents/rollups; Task 3 had none):
+  - `GET /api/monitors/overview?hours=&buckets=` — user-scoped dashboard rollup: status counts,
+    global uptime/average latency/last check, and per-monitor `uptimePercent`, `avgLatencyMs`,
+    `checkCount`, last check and `buckets[]` for the uptime bars.
+  - `GET /api/monitors/{id}/detail?hours=&buckets=&logLimit=&incidentLimit=` — user-scoped monitor
+    detail: `monitor`, `stats` (incl. `slowThresholdMs`, avg DNS, last check, certificate expiry,
+    open incident count), chart `series[]`, recent `logs[]` (newest first) and `incidents[]` (newest
+    first, computed `durationSeconds`). Another user's monitor returns `404`.
+  - `backend-csharp/Contracts/MonitorInsightsContracts.cs`,
+    `backend-csharp/Services/MonitorInsightsService.cs`,
+    `backend-csharp/Controllers/MonitorInsightsController.cs`.
+  - Validation ranges: `hours 1–720`, `buckets 1–60`, `logLimit 1–200`, `incidentLimit 1–100`;
+    bad values → `400 { "error": "..." }`; missing/invalid JWT → `401`.
+  - Uptime = successful checks ÷ all checks (2 decimals). Average latency/DNS and chart values only
+    average **successful** checks (1 decimal). All clock data is UTC.
+  - EF Core SQLite could not translate `DateTimeOffset >= cutoff`, so the cutoff is applied with
+    `FromSqlInterpolated("SELECT * FROM \"PingLogs\" WHERE \"Timestamp\" >= {cutoff}")` and re-checked
+    in memory — works on both PostgreSQL (`timestamptz`) and the SQLite test database.
+  - **CORS** for the frontend: `"Frontend"` policy from `Cors:AllowedOrigins` (appsettings defaults
+    `http://localhost:5173`, `http://localhost:4173`; `.env.example` has `Cors__AllowedOrigins__0/1`),
+    `app.UseCors("Frontend")` before auth. `MonitorInsightsService` also receives
+    `IOptions<MonitoringOptions>` for `SlowThresholdMs`.
+  - `docs/API.md` documents the new endpoints, objects, queries, CORS and aggregation rules.
+- **Frontend (`frontend/`)** — React 18 + React Router 6 + Vite 6 + TypeScript 5.7 (strict) +
+  Tailwind CSS 3.4, black-and-white minimalist design following `docs/design/` Stitch exports:
+  - Tokens in `src/index.css` + `tailwind.config.js`: Inter font, dark canvas `#09090B` / light
+    canvas `#FFFFFF`, hairline 1px borders, 8px card/input radii, 6px buttons, no pills/badges or
+    gradients; status colors (`#10B981`, `#F59E0B`, `#EF4444`) only on 6px dots and uptime/latency
+    bars; metrics use `tabular-nums`; inline 1.5px stroke SVG icons (`src/components/icons.tsx`).
+  - `src/lib/api.ts` — typed fetch wrapper, `VITE_API_URL` env base URL (default
+    `http://localhost:5080`, trailing slash stripped), token/user in localStorage
+    (`pulseguard.token`, `pulseguard.user`), friendly error messages from `{ error }`, 401 handler.
+  - `src/lib/auth.tsx` — register/login/logout, validates a saved token with `/api/auth/me` on
+    startup; `src/lib/theme.tsx` + pre-paint script in `index.html` persist dark/light theme
+    (`pulseguard.theme`, default dark).
+  - Pages/routes: `/login`, `/register` (auth shell with theme toggle, inline validation + server
+    errors), `/` dashboard, `/monitors/:id` detail, `*` 404. Protected routes redirect to `/login`
+    and return after sign-in.
+  - Dashboard: filters with counts (All/Operational/Degraded/Down/Pending), search by name/URL/host,
+    overview aside on xl screens / compact stats grid on smaller widths, monitor rows with status
+    dot, 30-interval uptime bars (green/amber/red/empty), uptime %, kebab menu (Edit/Delete),
+    Add Monitor modal. `src/pages/DashboardPage.tsx`.
+  - Monitor detail: header with status + Edit/Delete, 4 metric cards (status, avg latency + avg DNS,
+    SSL certificate summary, uptime), SVG latency chart with dashed baseline threshold, gaps at
+    failed/empty buckets, pointer tooltip and x-axis ticks (`src/components/LatencyChart.tsx`),
+    recent logs table (UTC timestamp, result, latency, DNS, check/error), incidents list with
+    open/resolved state and duration. Loading skeletons, empty states, error banners with Retry,
+    404 state for missing/foreign monitors. `src/pages/MonitorDetailPage.tsx`.
+  - `src/components/MonitorFormModal.tsx` (create/edit, name/URL validation, 30s/1m/5m/Custom
+    interval radios with arrow-key support, public toggle) and `DeleteMonitorDialog.tsx`
+    (destructive confirmation, Cancel focused by default) share an accessible modal shell
+    (`ModalShell` in `src/components/ui.tsx`: Escape closes, focus trap, scroll lock, focus restore).
+  - Responsive layout (`src/components/AppLayout.tsx`): 220px desktop sidebar (`lg+`) with brand,
+    Monitors nav, theme toggle, profile + sign out; mobile top bar with theme toggle and navigation
+    drawer (Escape closes, body scroll locked, close button auto-focused).
+  - Data refresh: REST polling every 15s while the tab is visible (placeholder until Task 5 adds
+    SignalR) plus manual Refresh buttons; polling keeps existing data on transient errors.
+  - `frontend/README.md` — setup, scripts, env, structure.
+
+### Verification
+
+```powershell
+# API tests (includes 19 new MonitorInsightsApiTests)
+dotnet test backend-csharp
+# → 135 passed, 0 failed
+
+# Frontend typecheck + production build
+cd frontend
+npm install
+npm run build
+# → tsc --noEmit && vite build, 47 modules, built successfully
+```
+
+- `backend-csharp/Tests/MonitorInsightsApiTests.cs` (19 tests): overview rollup/counts/buckets/last
+  check/empty user, detail stats/series/logs/incidents/duration, other user's monitor → 404,
+  invalid query → 400 (both endpoints), auth 401, CORS preflight for `http://localhost:5173`.
+- Browser verification at `http://localhost:5173` against a temporary local mock of the API (not
+  committed; removed after testing): register → empty dashboard; Add Monitor validation errors +
+  creation; seeded 3 monitors → counts/overview/bars; filter + search; theme toggle dark ↔ light
+  persisted; mobile drawer open/Escape/focus; monitor detail metrics/chart SVG + tooltip/logs table/
+  incidents; edit save updates header; delete confirmation removes monitor and refreshes overview;
+  404 monitor + 404 route; network error banner with Retry and recovery; logout/login error and
+  success; no console errors and no horizontal overflow at the tested viewport.
+- **Not run live:** Docker is still not installed on this machine, so neither the real PostgreSQL
+  stack nor the real .NET API + Vite pair was exercised end-to-end; the new endpoints are covered by
+  the SQLite-backed API tests and the UI was checked against a faithful mock of the same shapes.
+
+### Notes for the next person (Task 5 — Huzaifa, SignalR + alerts)
+
+- Frontend currently polls `GET /api/monitors/overview` and `GET /api/monitors/{id}/detail` every
+  15s (visible tab only) from `DashboardPage.tsx` / `MonitorDetailPage.tsx`; replace/add SignalR live
+  updates and reconnection on top of these shapes. Every user must only receive their own monitors.
+- `VITE_API_URL` sets the API base URL; backend CORS origins come from `Cors:AllowedOrigins`
+  (defaults cover Vite dev `5173` and preview `4173` — add any new dev/preview origin there).
+- Alert settings UI can reuse `AuthShell`/`AppLayout`, `inputClass`, `buttonPrimary`,
+  `ErrorBanner`, `EmptyState`, `IconButton` and the accessible `ModalShell` patterns.
+- Keep the design rules: monochrome, 1px hairline borders, 6px status dots only, no pills/badges/
+  gradients, 8px cards/inputs, 6px buttons, Inter, `tabular-nums` for metrics, inline 1.5px SVG icons.
+- New read-only analytics endpoints live in `MonitorInsightsService`; the detail endpoint already
+  returns `slowThresholdMs` for chart baselines.
+- Still pending: plan limit enforcement (Task 9), search/public status pages (Task 6), ML (Task 7),
+  reports (Task 8).
+
+---
+
 ## Task 3 — Monitoring engine ✅ (Abdullah)
 
 **Branch:** `main` (user asked to commit/push directly to `main` instead of creating `task-3-engine`)

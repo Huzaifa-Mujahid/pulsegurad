@@ -1,0 +1,334 @@
+import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { ApiError, api, getErrorMessage } from '../lib/api';
+import type { Monitor } from '../types';
+import {
+  ErrorBanner,
+  ModalHeader,
+  ModalShell,
+  Spinner,
+  buttonPrimary,
+  inputClass,
+} from './ui';
+
+type IntervalChoice = 30 | 60 | 300 | 'custom';
+
+const INTERVAL_OPTIONS: { value: IntervalChoice; label: string }[] = [
+  { value: 30, label: '30s' },
+  { value: 60, label: '1m' },
+  { value: 300, label: '5m' },
+  { value: 'custom', label: 'Custom' },
+];
+
+interface FieldErrors {
+  name?: string;
+  url?: string;
+  interval?: string;
+}
+
+interface Props {
+  monitor: Monitor | null;
+  onClose: () => void;
+  onSaved: (monitor: Monitor) => void;
+}
+
+export function MonitorFormModal({ monitor, onClose, onSaved }: Props) {
+  const isEdit = monitor !== null;
+  const baseId = useId().replace(/:/g, '');
+  const titleId = `${baseId}-title`;
+  const descriptionId = `${baseId}-description`;
+  const nameId = `${baseId}-name`;
+  const urlId = `${baseId}-url`;
+  const customId = `${baseId}-custom-interval`;
+
+  const initialInterval = monitor?.intervalSeconds ?? 30;
+  const initialChoice: IntervalChoice =
+    initialInterval === 30 || initialInterval === 60 || initialInterval === 300
+      ? initialInterval
+      : 'custom';
+
+  const [name, setName] = useState(monitor?.name ?? '');
+  const [url, setUrl] = useState(monitor?.url ?? '');
+  const [intervalChoice, setIntervalChoice] = useState<IntervalChoice>(initialChoice);
+  const [customInterval, setCustomInterval] = useState(
+    initialChoice === 'custom' ? String(initialInterval) : '',
+  );
+  const [isPublic, setIsPublic] = useState(monitor?.isPublic ?? false);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  function requestClose() {
+    if (!submitting) onClose();
+  }
+
+  function validate(): { errors: FieldErrors; intervalSeconds: number } {
+    const next: FieldErrors = {};
+    const trimmedName = name.trim();
+    const trimmedUrl = url.trim();
+
+    if (!trimmedName) {
+      next.name = 'Name is required.';
+    } else if (trimmedName.length > 120) {
+      next.name = 'Name must be 120 characters or fewer.';
+    }
+
+    if (!trimmedUrl) {
+      next.url = 'URL is required.';
+    } else if (trimmedUrl.length > 2048) {
+      next.url = 'URL must be 2048 characters or fewer.';
+    } else {
+      try {
+        const parsed = new URL(trimmedUrl);
+        if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
+          next.url = 'Enter a valid http:// or https:// URL.';
+        }
+      } catch {
+        next.url = 'Enter a valid http:// or https:// URL, e.g. https://example.com/health.';
+      }
+    }
+
+    let intervalSeconds = intervalChoice === 'custom' ? Number.NaN : intervalChoice;
+    if (intervalChoice === 'custom') {
+      const trimmed = customInterval.trim();
+      if (!/^\d+$/.test(trimmed)) {
+        next.interval = 'Enter a whole number of seconds.';
+      } else {
+        intervalSeconds = Number(trimmed);
+      }
+    }
+    if (!next.interval && (!Number.isInteger(intervalSeconds) || intervalSeconds < 30 || intervalSeconds > 86400)) {
+      next.interval = 'Interval must be between 30 and 86400 seconds (30s to 24h).';
+    }
+
+    return { errors: next, intervalSeconds };
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setServerError(null);
+    const { errors: nextErrors, intervalSeconds } = validate();
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      const firstField = nextErrors.name ? nameId : nextErrors.url ? urlId : customId;
+      document.getElementById(firstField)?.focus();
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        name: name.trim(),
+        url: url.trim(),
+        intervalSeconds,
+        isPublic,
+      };
+      const saved = isEdit
+        ? await api.updateMonitor(monitor.id, payload)
+        : await api.createMonitor(payload);
+      onSaved(saved);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return;
+      setServerError(getErrorMessage(error));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function handleIntervalKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'];
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    const currentIndex = INTERVAL_OPTIONS.findIndex((option) => option.value === intervalChoice);
+    const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+    const nextIndex = (currentIndex + delta + INTERVAL_OPTIONS.length) % INTERVAL_OPTIONS.length;
+    const nextChoice = INTERVAL_OPTIONS[nextIndex].value;
+    setIntervalChoice(nextChoice);
+    setErrors((previous) => ({ ...previous, interval: undefined }));
+    const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    buttons[nextIndex]?.focus();
+  }
+
+  return (
+    <ModalShell titleId={titleId} descriptionId={descriptionId} onClose={requestClose}>
+      <ModalHeader
+        titleId={titleId}
+        descriptionId={descriptionId}
+        title={isEdit ? 'Edit Monitor' : 'Create Monitor'}
+        description={
+          isEdit
+            ? 'Update the endpoint, check interval and visibility.'
+            : 'Add an endpoint to check on a schedule.'
+        }
+        onClose={requestClose}
+        closeDisabled={submitting}
+      />
+
+      <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4 p-6">
+        {serverError && <ErrorBanner message={serverError} />}
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={nameId} className="font-label text-label-md text-ink">
+            Display Name
+          </label>
+          <input
+            id={nameId}
+            data-autofocus
+            type="text"
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              if (errors.name) setErrors((previous) => ({ ...previous, name: undefined }));
+            }}
+            placeholder="e.g. Zoverex Production API"
+            maxLength={120}
+            autoComplete="off"
+            aria-invalid={Boolean(errors.name)}
+            aria-describedby={errors.name ? `${nameId}-error` : undefined}
+            className={inputClass}
+          />
+          {errors.name && (
+            <p id={`${nameId}-error`} role="alert" className="font-body text-body-sm text-subtle">
+              {errors.name}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={urlId} className="font-label text-label-md text-ink">
+            Endpoint URL
+          </label>
+          <input
+            id={urlId}
+            type="url"
+            inputMode="url"
+            value={url}
+            onChange={(event) => {
+              setUrl(event.target.value);
+              if (errors.url) setErrors((previous) => ({ ...previous, url: undefined }));
+            }}
+            placeholder="https://api.example.com/health"
+            maxLength={2048}
+            autoComplete="off"
+            spellCheck={false}
+            aria-invalid={Boolean(errors.url)}
+            aria-describedby={errors.url ? `${urlId}-error` : undefined}
+            className={inputClass}
+          />
+          {errors.url && (
+            <p id={`${urlId}-error`} role="alert" className="font-body text-body-sm text-subtle">
+              {errors.url}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <span id={`${baseId}-interval-label`} className="font-label text-label-md text-ink">
+            Check Interval
+          </span>
+          <div
+            role="radiogroup"
+            aria-labelledby={`${baseId}-interval-label`}
+            onKeyDown={handleIntervalKeyDown}
+            className="grid grid-cols-4 gap-2"
+          >
+            {INTERVAL_OPTIONS.map((option) => {
+              const selected = intervalChoice === option.value;
+              return (
+                <button
+                  key={String(option.value)}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => {
+                    setIntervalChoice(option.value);
+                    setErrors((previous) => ({ ...previous, interval: undefined }));
+                  }}
+                  className={`rounded-button border px-3 py-2 font-label text-label-sm tabular-nums transition-colors duration-state-change focus-ring ${
+                    selected
+                      ? 'border-ink bg-card text-ink'
+                      : 'border-hairline bg-surface text-subtle hover:text-ink'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {intervalChoice === 'custom' && (
+            <div className="mt-1 flex flex-col gap-1.5">
+              <label htmlFor={customId} className="font-label text-label-sm text-subtle">
+                Custom interval (seconds)
+              </label>
+              <input
+                id={customId}
+                type="number"
+                min={30}
+                max={86400}
+                step={1}
+                value={customInterval}
+                onChange={(event) => {
+                  setCustomInterval(event.target.value);
+                  if (errors.interval) setErrors((previous) => ({ ...previous, interval: undefined }));
+                }}
+                placeholder="e.g. 600"
+                aria-invalid={Boolean(errors.interval)}
+                aria-describedby={errors.interval ? `${customId}-error` : undefined}
+                className={`${inputClass} tabular-nums`}
+              />
+            </div>
+          )}
+
+          {errors.interval && (
+            <p id={`${customId}-error`} role="alert" className="font-body text-body-sm text-subtle">
+              {errors.interval}
+            </p>
+          )}
+          {!errors.interval && (
+            <p className="font-body text-body-sm text-subtle">Allowed range: 30 seconds to 24 hours.</p>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-4 border-t border-hairline pt-4">
+          <div className="flex flex-col">
+            <span id={`${baseId}-public-label`} className="font-label text-label-md text-ink">
+              Public monitor
+            </span>
+            <span id={`${baseId}-public-desc`} className="font-body text-body-sm text-subtle">
+              Allow this monitor on a public status page in a later release.
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isPublic}
+            aria-labelledby={`${baseId}-public-label`}
+            aria-describedby={`${baseId}-public-desc`}
+            onClick={() => setIsPublic((value) => !value)}
+            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-state-change focus-ring ${
+              isPublic ? 'border-primary bg-primary' : 'border-hairline bg-muted'
+            }`}
+          >
+            <span
+              className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-state-change ${
+                isPublic ? 'translate-x-[18px] bg-on-primary' : 'translate-x-[3px] bg-subtle'
+              }`}
+            />
+          </button>
+        </div>
+
+        <button type="submit" disabled={submitting} className={`${buttonPrimary} mt-1 w-full py-2.5`}>
+          {submitting ? (
+            <>
+              <Spinner />
+              <span>{isEdit ? 'Saving…' : 'Creating…'}</span>
+            </>
+          ) : (
+            <span>{isEdit ? 'Save changes' : 'Create monitor'}</span>
+          )}
+        </button>
+      </form>
+    </ModalShell>
+  );
+}

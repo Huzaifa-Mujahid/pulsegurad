@@ -52,6 +52,16 @@ builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<MonitorService>();
+builder.Services.AddScoped<MonitorInsightsService>();
+
+// Frontend CORS (Task 4): explicit dev origins; override with Cors__AllowedOrigins__0 etc.
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? ["http://localhost:5173"];
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("Frontend", policy =>
+        policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod());
+});
 
 // Monitoring engine (Task 3): custom heap scheduling, SSRF-safe checks, incident tracking, retention.
 builder.Services.AddOptions<MonitoringOptions>()
@@ -103,6 +113,7 @@ if (string.IsNullOrWhiteSpace(jwtOptions.Issuer) || string.IsNullOrWhiteSpace(jw
     throw new InvalidOperationException("Jwt:Issuer and Jwt:Audience must be configured (Jwt__Issuer, Jwt__Audience).");
 }
 
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 
