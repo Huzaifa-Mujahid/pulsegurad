@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'rea
 import { AppLayout } from './components/AppLayout';
 import { FullPageLoader } from './components/ui';
 import { useAuth } from './lib/auth';
+import { AlertSettingsPage } from './pages/AlertSettingsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { MonitorDetailPage } from './pages/MonitorDetailPage';
@@ -38,6 +39,7 @@ export default function App() {
           <Route element={<AppLayout />}>
             <Route index element={<DashboardPage />} />
             <Route path="monitors/:id" element={<MonitorDetailPage />} />
+            <Route path="alerts" element={<AlertSettingsPage />} />
           </Route>
         </Route>
 

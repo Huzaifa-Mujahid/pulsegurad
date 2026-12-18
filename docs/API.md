@@ -1,9 +1,10 @@
-# PulseGuard — Backend API (Tasks 1–4)
+# PulseGuard — Backend API (Tasks 1–5)
 
 > Every endpoint is under `/api`. JSON bodies use **camelCase**. All timestamps are **UTC**
 > (ISO-8601, e.g. `2026-12-16T10:15:30.1234567+00:00`).
 > Enums (`plan`, `status`) are serialized as **strings**. Task 3 added the monitoring engine;
-> Task 4 added the dashboard/detail read endpoints and CORS for the React frontend.
+> Task 4 added the dashboard/detail read endpoints and CORS for the React frontend; Task 5 added
+> alert settings/test endpoints, incident alerts (Gmail SMTP, Discord, Slack) and the SignalR hub.
 
 ## Conventions
 
@@ -17,7 +18,9 @@
 - **Validation errors** return `400` with the same shape. Missing/invalid/expired JWT returns `401`.
 - **CORS:** the API allows the origins configured in `Cors:AllowedOrigins` (appsettings defaults:
   `http://localhost:5173` and `http://localhost:4173`; override with `Cors__AllowedOrigins__0`, etc.).
-  Any method/header is allowed for those origins (needed for `Authorization` and JSON bodies).
+  Any method/header is allowed for those origins (needed for `Authorization` and JSON bodies), but
+  credentialed requests (cookies / `Access-Control-Allow-Credentials`) are **not** enabled — auth is
+  a bearer token in a header, so the SignalR client connects with `withCredentials: false`.
 
 ### Enums
 
@@ -177,6 +180,64 @@
   "series": ["...UptimeBucket[]"],
   "logs": ["...MonitorLogResponse[]"],
   "incidents": ["...MonitorIncidentResponse[]"]
+}
+```
+
+**AlertSettingsResponse** (Task 5)
+```json
+{
+  "emailEnabled": false,
+  "accountEmail": "huzaifa.offcial.dev@gmail.com",
+  "smtpConfigured": false,
+  "discordWebhookUrl": null,
+  "slackWebhookUrl": null,
+  "updatedAt": null
+}
+```
+- `accountEmail` is the logged-in user's email (alerts are sent there when email is enabled).
+- `smtpConfigured` reflects server config (`Gmail__Email` + `Gmail__AppPassword`); the app password is
+  never returned.
+- `discordWebhookUrl` / `slackWebhookUrl` are stored per user and are `null` when off; `updatedAt`
+  is the last save time (`null` until first saved).
+
+**UpdateAlertSettingsRequest** (Task 5)
+```json
+{
+  "emailEnabled": true,
+  "discordWebhookUrl": "https://discord.com/api/webhooks/123456789012345678/abc...",
+  "slackWebhookUrl": "https://hooks.slack.com/services/T00000000/B00000000/XXXX..."
+}
+```
+- Blank/whitespace webhook values clear that channel (`null`). Discord accepts only
+  `https://discord.com/api/webhooks/{digits}/{token}` or
+  `https://discord.com/api/v{n}/webhooks/{digits}/{token}` (also `discordapp.com`); Slack accepts
+  only `https://hooks.slack.com/services/{token}/{token}/{token}`. HTTPS only, default port, no
+  userinfo/query/fragment and no look-alike hosts.
+
+**AlertChannelResult** / **AlertTestResponse** (Task 5)
+```json
+{
+  "results": [
+    { "channel": "email", "sent": false, "detail": null, "error": "Gmail SMTP is not configured on the server. Set Gmail__Email and Gmail__AppPassword." },
+    { "channel": "discord", "sent": true, "detail": "Discord webhook accepted the test message.", "error": null },
+    { "channel": "slack", "sent": true, "detail": "Slack webhook accepted the test message.", "error": null }
+  ]
+}
+```
+- `channel` is `"email" | "discord" | "slack"`. Only enabled/configured channels are attempted.
+- Each channel succeeds or fails independently; a failure is reported in `error` without failing
+  the others (`sent: false`). `detail` is a short human-readable note on success.
+
+**MonitorCheckedEvent** (SignalR `monitorChecked`)
+```json
+{
+  "monitorId": "8b1d2c3e-4f5a-6b7c-8d9e-0f1a2b3c4d5e",
+  "status": "Operational",
+  "success": true,
+  "latencyMs": 155,
+  "statusCode": 200,
+  "error": null,
+  "checkedAt": "2026-12-17T15:29:00.0000000+00:00"
 }
 ```
 
@@ -340,6 +401,71 @@ recent check `logs` (newest first) and `incidents` (newest first with computed `
 
 ---
 
+## Alerts 🔒 (Task 5)
+
+All alert endpoints require a valid JWT and operate on the logged-in user's own settings only.
+
+### `GET /api/alerts/settings`
+Returns the user's alert settings (`AlertSettingsResponse`). A user who has never saved settings
+gets defaults: email off, both webhooks `null`, `updatedAt: null`.
+
+| Status | Meaning |
+|---|---|
+| `200 OK` | `AlertSettingsResponse` |
+| `401 Unauthorized` | Missing/invalid/expired token |
+
+### `PUT /api/alerts/settings`
+Replaces the editable settings (`UpdateAlertSettingsRequest`). Blank webhook fields turn that channel
+off. Webhook URLs are re-validated before **every** send, not only on save.
+
+| Status | Meaning |
+|---|---|
+| `200 OK` | Saved `AlertSettingsResponse` |
+| `400 Bad Request` | Invalid webhook host/format (`{ "error": "Discord webhook must be an official https://discord.com/api/webhooks/... URL." }` or `{ "error": "Slack webhook must be an official https://hooks.slack.com/services/... URL." }`) |
+| `401 Unauthorized` | Missing/invalid/expired token |
+
+### `POST /api/alerts/test`
+Sends one test message to every channel that is enabled/configured for the user and returns per-channel
+results. It does not change monitoring state.
+
+| Status | Meaning |
+|---|---|
+| `200 OK` | `AlertTestResponse` (HTTP 200 even when an individual channel reports `sent: false`) |
+| `400 Bad Request` | No channel is enabled/configured (`{ "error": "Enable email alerts or add a Discord or Slack webhook before sending a test." }`) |
+| `401 Unauthorized` | Missing/invalid/expired token |
+
+### Incident alert delivery
+- When the monitoring engine **opens** an incident (3 consecutive failures) it queues one open alert;
+  when it **closes** the open incident (first success) it queues one close alert. Nothing is queued
+  for ordinary status changes or when no incident opens/closes.
+- Delivery runs off the monitoring path through an in-memory bounded queue (capacity 1000,
+  drop-if-full) + background dispatcher; a slow or failing SMTP/webhook endpoint never blocks checks.
+- Each enabled/configured channel (email via Gmail SMTP on `smtp.gmail.com:587`, Discord webhook,
+  Slack webhook) is attempted once per alert. Failures are logged and swallowed per channel, there
+  are no retries, so an alert is never sent twice by the engine. Email alerts are skipped (logged)
+  when `Gmail__Email`/`Gmail__AppPassword` are not configured.
+- Secrets (`Gmail__AppPassword`) and webhook URLs are never logged or returned by the API beyond the
+  user's own saved webhook values.
+
+---
+
+## SignalR live updates (Task 5)
+
+- **Hub:** `/hubs/monitors` (`MonitorHub`, `[Authorize]`). JWT is passed as the standard SignalR
+  `access_token` query string (accepted **only** on the hub path; REST still requires the
+  `Authorization: Bearer` header). Unauthenticated negotiate/connect returns `401`.
+- **Groups:** on connect the hub adds the connection to group `user:{userId:D}`. Each check event is
+  sent only to the owning user's group; a user never receives another user's monitors. Clients cannot
+  invoke server methods on the hub.
+- **Event `monitorChecked`** (payload `MonitorCheckedEvent`: `monitorId`, `status`, `success`,
+  `latencyMs`, `statusCode`, `error`, `checkedAt`) is emitted after **every** check of one of the
+  user's monitors (one event per check). JSON uses camelCase and string enums.
+- **Reconnection:** SignalR's automatic reconnect + client jittered backoff; after each
+  connect/reconnect the client re-fetches `/api/monitors/overview` or `/api/monitors/{id}/detail`
+  to resync missed events. While disconnected the client falls back to the 15s REST polling.
+
+---
+
 ## Monitoring engine behaviour (Task 3 — background, no REST endpoints)
 
 - **Statuses:** `Pending` until the first check. Successful check below `SlowThresholdMs` (default
@@ -357,13 +483,13 @@ recent check `logs` (newest first) and `incidents` (newest first with computed `
   `MaxConcurrentChecks=10`, `SlowThresholdMs=2000`, `EnableIcmp=true`, `IcmpTimeoutMs=2000`,
   `MaxRedirects=5`, `LogRetentionDays=30`, `RetentionSweepMinutes=60`.
 - **Exposed since Task 4:** `GET /api/monitors/overview` and `GET /api/monitors/{id}/detail` read
-  `PingLogs` and `Incidents` for the logged-in user (see above). Alerts/SignalR are not implemented
-  yet (Task 5).
+  `PingLogs` and `Incidents` for the logged-in user (see above).
+- **Task 5:** each check publishes `monitorChecked` to its owner over SignalR; incident
+  open/close queue alert deliveries off the monitoring loop (see Alerts above).
 
 ---
 
 ## Planned endpoints (later tasks, not implemented yet)
 
-- Task 5: `PUT /api/alerts/settings`, `POST /api/alerts/test`, `GET /api/alerts/settings`; SignalR hub.
 - Task 6: `GET /api/monitors/search?q=...`, public `GET /api/status/{slug}`.
 - Task 7–8: ML anomaly endpoints via backend, `GET /api/reports/weekly?format=pdf|png`.

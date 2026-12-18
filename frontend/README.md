@@ -43,6 +43,11 @@ The backend must allow the frontend origin via CORS: `Cors:AllowedOrigins` in
   buckets, pointer tooltip, axis ticks in UTC), recent check logs table, incidents list with
   open/resolved state and duration, Edit/Delete actions. Missing or foreign monitors show a 404
   state; network errors show a banner with Retry while keeping existing data visible.
+- **`/alerts`** — alert settings: email alerts toggle (shows the account email and a hint when the
+  server has no Gmail SMTP configured), Discord and Slack webhook URL fields (validated client-side
+  with `aria-invalid` + inline `role="alert"` errors; only official `discord.com` /
+  `hooks.slack.com` hosts accepted), Save changes, and Send test alert (disabled while unsaved
+  changes exist) showing per-channel Sent/Failed results. Linked from the Alerts sidebar nav item.
 - **`*`** — 404 page.
 
 Other behaviour:
@@ -53,8 +58,15 @@ Other behaviour:
 - **Theme:** dark (default, canvas `#09090B`) and light (`#FFFFFF`), saved in
   `pulseguard.theme` and applied before first paint (no flash). Toggle in the sidebar, mobile top
   bar and auth pages.
-- **Polling:** the dashboard and detail page refresh every 15 seconds while the tab is visible
-  (until SignalR arrives in Task 5) plus manual refresh buttons.
+- **Real-time updates:** `src/lib/realtime.ts` connects to SignalR at
+  `${VITE_API_URL}/hubs/monitors` with the saved JWT (`accessTokenFactory`, `withCredentials: false`
+  because auth is a bearer token, not cookies). `monitorChecked` events apply status/latency
+  optimistically on the dashboard and detail page, followed by a debounced silent REST reload of
+  the rollup/detail endpoint. Jittered exponential auto-reconnect (6 attempts, then a fresh manual
+  restart loop) plus restart on `online` / tab becoming visible, with a REST resync after every
+  (re)connect. The header shows a subtle `Live` / `Connecting…` / `Reconnecting…` status. While the
+  hub is not live the dashboard/detail still fall back to 15-second REST polling (visible tab only)
+  and manual Refresh buttons. The dashboard also shows a `Last latency` column.
 - **Layout:** 220px left sidebar on `lg+`; on smaller screens a top bar with a slide-in navigation
   drawer (Escape closes, body scroll locked, close button focused).
 - **Accessibility:** labelled inputs, `aria-invalid` + `role="alert"` errors, focus-trapped modals
@@ -83,31 +95,34 @@ frontend/
   src/
     main.tsx, App.tsx        providers + routes + protected/public route guards
     index.css                Tailwind layers + light/dark CSS variables
-    types.ts                 API types
+    types.ts                 API types (auth, monitors, alerts, realtime event)
     lib/
-      api.ts                 fetch wrapper, env base URL, token storage, error mapping
+      api.ts                 fetch wrapper, env base URL, token storage, error mapping, alerts API
+      realtime.ts            SignalR hook (auto-reconnect, resync, visibility/online restart)
+      webhookValidation.ts   Discord/Slack official webhook URL validation (mirrors backend)
       auth.tsx               AuthProvider (register/login/logout/me)
       theme.tsx              ThemeProvider (dark/light, persisted)
       format.ts              latency/uptime/duration/UTC date formatting, cert summary
     components/
-      AppLayout.tsx          sidebar, mobile top bar, navigation drawer
+      AppLayout.tsx          sidebar (Monitors, Alerts), mobile top bar, navigation drawer
       AuthShell.tsx          centered auth card with theme toggle
       ui.tsx                 buttons, inputs, StatusDot, ErrorBanner, EmptyState, modal shell
-      icons.tsx              inline 1.5px SVG icon set + brand mark
+      icons.tsx              inline 1.5px SVG icon set (incl. bell, send) + brand mark
       LatencyChart.tsx       measured SVG latency chart with tooltip
       MonitorFormModal.tsx   create/edit monitor modal
       DeleteMonitorDialog.tsx delete confirmation
     pages/
       LoginPage.tsx, RegisterPage.tsx, DashboardPage.tsx,
-      MonitorDetailPage.tsx, NotFoundPage.tsx
+      MonitorDetailPage.tsx, AlertSettingsPage.tsx, NotFoundPage.tsx
 ```
 
 ## Verification notes
 
-- `npm run build` passes (TypeScript strict + Vite production build).
-- Checked in the in-app browser against the documented API shapes: auth flows, dashboard
-  empty/populated/filter/search states, add/edit/delete monitor, monitor detail (chart, tooltip,
-  logs, incidents, 404), theme persistence, mobile navigation drawer, error banner + retry, and
-  console cleanliness.
-- Not yet exercised against a live PostgreSQL backend on this machine (Docker unavailable); backend
-  endpoints are covered by `dotnet test backend-csharp`.
+- `npm run build` passes (TypeScript strict + Vite production build) with `@microsoft/signalr` 10.x.
+- Checked in the in-app browser against a temporary mock API (removed afterwards): auth flows,
+  dashboard empty/populated/filter/search states, add/edit/delete monitor, monitor detail (chart,
+  tooltip, logs, incidents, 404), theme persistence, mobile navigation drawer, error banner + retry,
+  `/alerts` validation/save/test results, live-status header labels, `Last latency` column.
+- Not yet exercised against a live PostgreSQL backend or real SignalR hub/SMTP/webhooks on this
+  machine (Docker unavailable); backend endpoints/hub/alerts are covered by
+  `dotnet test backend-csharp`.

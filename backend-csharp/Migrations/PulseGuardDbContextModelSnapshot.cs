@@ -22,6 +22,30 @@ namespace PulseGuard.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("PulseGuard.Data.Entities.AlertSettings", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DiscordWebhookUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<bool>("EmailEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("SlackWebhookUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("AlertSettings", (string)null);
+                });
+
             modelBuilder.Entity("PulseGuard.Data.Entities.Incident", b =>
                 {
                     b.Property<Guid>("Id")
@@ -165,6 +189,17 @@ namespace PulseGuard.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("PulseGuard.Data.Entities.AlertSettings", b =>
+                {
+                    b.HasOne("PulseGuard.Data.Entities.User", "User")
+                        .WithOne("AlertSettings")
+                        .HasForeignKey("PulseGuard.Data.Entities.AlertSettings", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("PulseGuard.Data.Entities.Incident", b =>
                 {
                     b.HasOne("PulseGuard.Data.Entities.Monitor", "Monitor")
@@ -207,6 +242,8 @@ namespace PulseGuard.Migrations
 
             modelBuilder.Entity("PulseGuard.Data.Entities.User", b =>
                 {
+                    b.Navigation("AlertSettings");
+
                     b.Navigation("Monitors");
                 });
 #pragma warning restore 612, 618

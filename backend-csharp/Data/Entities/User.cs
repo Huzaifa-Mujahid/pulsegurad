@@ -19,4 +19,6 @@ public class User
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public List<Monitor> Monitors { get; set; } = [];
+
+    public AlertSettings? AlertSettings { get; set; }
 }

@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import { initialsFor } from '../lib/format';
-import { LogoMark, LogoutIcon, MenuIcon, MoonIcon, PulseIcon, SunIcon, XIcon } from './icons';
+import { BellIcon, LogoMark, LogoutIcon, MenuIcon, MoonIcon, PulseIcon, SunIcon, XIcon } from './icons';
 import { IconButton } from './ui';
 
 function SidebarBody({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
@@ -44,6 +44,18 @@ function SidebarBody({ onNavigate, onClose }: { onNavigate?: () => void; onClose
           >
             <PulseIcon className="h-4 w-4 shrink-0" />
             <span>Monitors</span>
+          </NavLink>
+          <NavLink
+            to="/alerts"
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              `flex items-center gap-2.5 rounded-button px-2.5 py-2 font-label text-label-md transition-colors duration-state-change focus-ring ${
+                isActive ? 'bg-muted text-ink' : 'text-subtle hover:bg-card hover:text-ink'
+              }`
+            }
+          >
+            <BellIcon className="h-4 w-4 shrink-0" />
+            <span>Alerts</span>
           </NavLink>
         </nav>
       </div>

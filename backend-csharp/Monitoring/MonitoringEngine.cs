@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using PulseGuard.Contracts;
 using PulseGuard.Data;
 using PulseGuard.Data.Entities;
 using PulseGuard.DataStructures;
+using PulseGuard.Services;
 using Monitor = PulseGuard.Data.Entities.Monitor;
 
 namespace PulseGuard.Monitoring;
@@ -38,11 +40,17 @@ public sealed class MonitoringEngine : BackgroundService
         public SemaphoreSlim CheckGate { get; } = new(1, 1);
     }
 
-    private sealed record PersistOutcome(int ConsecutiveFailures, Guid? OpenIncidentId, MonitorStatus Status);
+    private sealed record PersistOutcome(
+        int ConsecutiveFailures,
+        Guid? OpenIncidentId,
+        MonitorStatus Status,
+        AlertNotification? Alert);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IWebsiteChecker _checker;
     private readonly MonitoringOptions _options;
+    private readonly IMonitorEventPublisher _eventPublisher;
+    private readonly IAlertQueue _alertQueue;
     private readonly ILogger<MonitoringEngine> _logger;
     private readonly CustomMinHeap _heap = new();
     private readonly Dictionary<Guid, MonitorRuntime> _monitors = [];
@@ -55,11 +63,15 @@ public sealed class MonitoringEngine : BackgroundService
         IServiceScopeFactory scopeFactory,
         IWebsiteChecker checker,
         IOptions<MonitoringOptions> options,
+        IMonitorEventPublisher eventPublisher,
+        IAlertQueue alertQueue,
         ILogger<MonitoringEngine> logger)
     {
         _scopeFactory = scopeFactory;
         _checker = checker;
         _options = options.Value;
+        _eventPublisher = eventPublisher;
+        _alertQueue = alertQueue;
         _logger = logger;
         _checkSlots = new SemaphoreSlim(_options.EffectiveMaxConcurrentChecks, _options.EffectiveMaxConcurrentChecks);
     }
@@ -319,6 +331,12 @@ public sealed class MonitoringEngine : BackgroundService
                         monitorId, outcome.ConsecutiveFailures, result.Error);
                 }
 
+                await PublishCheckedAsync(state.UserId, monitorId, result, outcome.Status, cancellationToken);
+                if (outcome.Alert is not null)
+                {
+                    EnqueueAlert(outcome.Alert);
+                }
+
                 SignalWake();
                 return result;
             }
@@ -460,6 +478,7 @@ public sealed class MonitoringEngine : BackgroundService
         int newFailures;
         Guid? openIncidentId;
         MonitorStatus newStatus;
+        AlertNotification? alert = null;
         var eventTime = result.TimestampUtc;
 
         if (result.Success)
@@ -472,6 +491,7 @@ public sealed class MonitoringEngine : BackgroundService
 
             if (openIncidents.Count > 0)
             {
+                var closedIncident = openIncidents[0];
                 foreach (var incident in openIncidents)
                 {
                     incident.EndedAt = eventTime;
@@ -479,7 +499,19 @@ public sealed class MonitoringEngine : BackgroundService
 
                 _logger.LogInformation(
                     "Incident closed for monitor {MonitorId} on recovery after {Duration}.",
-                    monitorId, eventTime - openIncidents[0].StartedAt);
+                    monitorId, eventTime - closedIncident.StartedAt);
+
+                alert = new AlertNotification(
+                    monitor.UserId,
+                    monitorId,
+                    monitor.Name,
+                    monitor.Url,
+                    AlertEventType.IncidentClosed,
+                    closedIncident.Id,
+                    closedIncident.Reason,
+                    closedIncident.StartedAt,
+                    eventTime,
+                    Math.Max(0, (int)(eventTime - closedIncident.StartedAt).TotalSeconds));
             }
         }
         else
@@ -502,6 +534,20 @@ public sealed class MonitoringEngine : BackgroundService
                     _logger.LogWarning(
                         "Incident opened for monitor {MonitorId} after {Failures} consecutive failures: {Reason}",
                         monitorId, newFailures, incident.Reason);
+
+                    // Only a newly opened incident produces an alert; repeated failures while it is
+                    // open must not send duplicates.
+                    alert = new AlertNotification(
+                        monitor.UserId,
+                        monitorId,
+                        monitor.Name,
+                        monitor.Url,
+                        AlertEventType.IncidentOpened,
+                        incident.Id,
+                        incident.Reason,
+                        incident.StartedAt,
+                        eventTime,
+                        null);
                 }
 
                 openIncidentId = incident.Id;
@@ -529,7 +575,59 @@ public sealed class MonitoringEngine : BackgroundService
         });
 
         await db.SaveChangesAsync(cancellationToken);
-        return new PersistOutcome(newFailures, openIncidentId, newStatus);
+        return new PersistOutcome(newFailures, openIncidentId, newStatus, alert);
+    }
+
+    private async Task PublishCheckedAsync(
+        Guid userId,
+        Guid monitorId,
+        CheckResult result,
+        MonitorStatus status,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _eventPublisher.PublishMonitorCheckedAsync(
+                userId,
+                new MonitorCheckedEvent(
+                    monitorId,
+                    status,
+                    result.Success,
+                    result.LatencyMs,
+                    result.StatusCode,
+                    result.Error,
+                    result.TimestampUtc),
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to publish live update for monitor {MonitorId}.", monitorId);
+        }
+    }
+
+    private void EnqueueAlert(AlertNotification notification)
+    {
+        try
+        {
+            if (!_alertQueue.TryEnqueue(notification))
+            {
+                _logger.LogWarning(
+                    "Alert queue is full; dropped {Type} alert for monitor {MonitorId}.",
+                    notification.Type,
+                    notification.MonitorId);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to queue {Type} alert for monitor {MonitorId}.",
+                notification.Type,
+                notification.MonitorId);
+        }
     }
 
     private async Task WaitForNextWakeOrDelayAsync(TimeSpan delay, CancellationToken stoppingToken)

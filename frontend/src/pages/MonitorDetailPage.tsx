@@ -38,7 +38,8 @@ import {
   formatUtcTimestamp,
   resultLabel,
 } from '../lib/format';
-import type { MonitorDetail } from '../types';
+import { useMonitorRealtime } from '../lib/realtime';
+import type { MonitorCheckedEvent, MonitorDetail } from '../types';
 
 function DetailSkeleton() {
   return (
@@ -86,6 +87,7 @@ export function MonitorDetailPage() {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const requestIdRef = useRef(0);
+  const syncTimerRef = useRef<number | null>(null);
 
   const load = useCallback(
     async (mode: 'initial' | 'refresh' | 'silent') => {
@@ -133,14 +135,68 @@ export function MonitorDetailPage() {
     void load('initial');
   }, [load]);
 
-  // Light polling until Task 5 adds live SignalR updates.
+  // Coalesce bursts of live check events into one silent REST refresh for logs, incidents and series.
+  const scheduleResync = useCallback(() => {
+    if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      void load('silent');
+    }, 350);
+  }, [load]);
+
+  useEffect(
+    () => () => {
+      if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+    },
+    [],
+  );
+
+  const handleChecked = useCallback(
+    (event: MonitorCheckedEvent) => {
+      if (event.monitorId !== id) return;
+      setDetail((current) => {
+        if (!current || current.monitor.id !== event.monitorId) return current;
+        const wasDown = current.monitor.status === 'Down';
+        const isDown = event.status === 'Down';
+        return {
+          ...current,
+          monitor: { ...current.monitor, status: event.status },
+          stats: {
+            ...current.stats,
+            lastCheckedAt: event.checkedAt,
+            lastLatencyMs: event.latencyMs,
+            lastSuccess: event.success,
+            lastStatusCode: event.statusCode,
+            lastError: event.error,
+            openIncidentCount: Math.max(
+              0,
+              current.stats.openIncidentCount + (isDown && !wasDown ? 1 : 0) - (!isDown && wasDown ? 1 : 0),
+            ),
+          },
+        };
+      });
+      scheduleResync();
+    },
+    [id, scheduleResync],
+  );
+
+  const realtimeStatus = useMonitorRealtime(handleChecked, scheduleResync);
+
+  // Polling is a fallback only while the SignalR connection is not live.
   useEffect(() => {
-    if (notFound) return;
+    if (notFound || realtimeStatus === 'live') return;
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') void load('silent');
     }, 15_000);
     return () => window.clearInterval(interval);
-  }, [load, notFound]);
+  }, [load, notFound, realtimeStatus]);
+
+  const realtimeLabel =
+    realtimeStatus === 'live'
+      ? 'Live'
+      : realtimeStatus === 'connecting'
+        ? 'Connecting…'
+        : 'Reconnecting…';
 
   const breadcrumb = (
     <nav
@@ -275,6 +331,13 @@ export function MonitorDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <span
+              role="status"
+              aria-live="polite"
+              className="whitespace-nowrap font-body text-body-sm text-subtle"
+            >
+              {realtimeLabel}
+            </span>
             <IconButton
               label="Refresh monitor"
               onClick={() => void load('refresh')}

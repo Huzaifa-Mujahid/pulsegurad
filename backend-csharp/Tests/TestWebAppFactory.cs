@@ -21,9 +21,15 @@ public class TestWebAppFactory : WebApplicationFactory<Program>
     public const string TestJwtSecret = "pulseguard-test-secret-key-0123456789-abcdef";
 
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly IReadOnlyDictionary<string, string?>? _configOverrides;
 
-    public TestWebAppFactory()
+    public TestWebAppFactory() : this(null)
     {
+    }
+
+    protected TestWebAppFactory(IReadOnlyDictionary<string, string?>? configOverrides)
+    {
+        _configOverrides = configOverrides;
         _connection.Open();
     }
 
@@ -32,7 +38,7 @@ public class TestWebAppFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Testing");
         builder.ConfigureAppConfiguration((_, config) =>
         {
-            config.AddInMemoryCollection(new Dictionary<string, string?>
+            var settings = new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Default"] = "Host=localhost;Port=5432;Database=pulseguard_test;Username=test;Password=test",
                 ["Jwt:Secret"] = TestJwtSecret,
@@ -40,8 +46,19 @@ public class TestWebAppFactory : WebApplicationFactory<Program>
                 ["Jwt:Audience"] = "PulseGuard",
                 ["Jwt:ExpiryMinutes"] = "60",
                 // API tests use fakes/real network nothing; engine and retention are tested separately.
-                ["Monitoring:Enabled"] = "false"
-            });
+                ["Monitoring:Enabled"] = "false",
+                ["Gmail:Email"] = "",
+                ["Gmail:AppPassword"] = ""
+            };
+            if (_configOverrides is not null)
+            {
+                foreach (var pair in _configOverrides)
+                {
+                    settings[pair.Key] = pair.Value;
+                }
+            }
+
+            config.AddInMemoryCollection(settings);
         });
 
         builder.ConfigureServices(services =>
@@ -62,7 +79,13 @@ public class TestWebAppFactory : WebApplicationFactory<Program>
             }
 
             services.AddDbContext<PulseGuardDbContext>(options => options.UseSqlite(_connection));
+            ConfigureAdditionalServices(services);
         });
+    }
+
+    /// <summary>Overridden by focused test factories to swap senders/checkers with fakes.</summary>
+    protected virtual void ConfigureAdditionalServices(IServiceCollection services)
+    {
     }
 
     public void EnsureDatabaseCreated()

@@ -33,11 +33,11 @@ flowchart LR
 
 ```
 /backend-csharp
-  /Controllers        REST endpoints
-  /Services           Auth, monitors, alerts, reports, plan limits
-  /Monitoring         BackgroundService, checkers, incident logic, SSRF guard
+  /Controllers        REST endpoints (auth, monitors, insights, alerts)
+  /Services           Auth, monitors, insights, alert settings/delivery, plan limits
+  /Monitoring         BackgroundService, checkers, incident logic, SSRF guard, event publisher
   /DataStructures     CustomMinHeap, CircularBuffer, DomainTrie
-  /Hubs               SignalR hub
+  /Hubs               SignalR MonitorHub (/hubs/monitors, per-user groups)
   /Data               DbContext, entities, migrations
   /Tests
 ```
@@ -52,9 +52,11 @@ Controllers stay thin and call services. Only the monitoring engine writes `Ping
 | Monitors | Id, UserId, Name, Url, IntervalSeconds, Status, IsPublic, Slug, CreatedAt |
 | PingLogs | Id, MonitorId, Timestamp, LatencyMs, StatusCode, Success, Error, DnsMs, IcmpReachable, CertificateExpiresAt |
 | Incidents | Id, MonitorId, StartedAt, EndedAt, Reason |
+| AlertSettings | UserId (PK/FK), EmailEnabled, DiscordWebhookUrl, SlackWebhookUrl, UpdatedAt |
 
 `DnsMs`, `IcmpReachable` and `CertificateExpiresAt` are nullable extra signals added in Task 3
-(migration `AddPingCheckDetails`). `PingLogs` has an index on `(MonitorId, Timestamp)` and a 30-day
+(migration `AddPingCheckDetails`). Task 5 added `AlertSettings` (migration `AddAlertSettings`),
+one row per user with cascade delete from `Users`. `PingLogs` has an index on `(MonitorId, Timestamp)` and a 30-day
 retention job, because a Pro user with 50 monitors checked every 30 seconds creates about 144,000
 rows per day.
 
@@ -95,7 +97,7 @@ n is the number of monitors and L is the length of the text. The shared structur
 
 SignalR groups connections by user. After each check the backend sends the status and latency of that monitor only to its owner. The frontend also handles reconnection and loads the latest values over REST when it connects.
 
-**Current state (Task 4):** SignalR is not added yet. The React app polls `GET /api/monitors/overview` (dashboard) and `GET /api/monitors/{id}/detail` (monitor detail) every 15 seconds while the tab is visible, and also refreshes on demand. Those read endpoints are scoped to the logged-in user and return aggregated buckets, logs and incidents in one response.
+**Current state (Task 5):** `MonitorHub` at `/hubs/monitors` requires JWT auth (query `access_token` accepted only on the hub path) and puts every connection into its owner's group `user:{userId:D}`. `MonitoringEngine` publishes one `monitorChecked` event per check (`monitorId`, `status`, `success`, `latencyMs`, `statusCode`, `error`, `checkedAt`) through `IMonitorEventPublisher`; publish failures are swallowed and never affect checks. The React app (`frontend/src/lib/realtime.ts`) applies the event optimistically, debounces a silent reload of `/api/monitors/overview` or `/api/monitors/{id}/detail` to refresh rollups/charts, auto-reconnects with jittered backoff and resyncs on (re)connect, and falls back to the 15s visible-tab polling only while the hub is not live.
 
 ## 7. Alerts
 
@@ -105,6 +107,14 @@ When an incident opens or closes, or an anomaly is reported, the alert service s
 - Discord and Slack webhooks, accepted only from official hosts
 
 Each event is sent once. A failing alert channel is logged and never stops monitoring.
+
+**Current state (Task 5):** incident open/close is implemented; anomaly alerts wait for Task 7–8.
+
+- **Queue:** `MonitoringEngine` enqueues one open alert when an incident opens and one close alert when the open incident closes into `AlertQueue` (bounded in-memory `Channel`, capacity 1000, drop-if-full). `AlertDispatcher` (`BackgroundService`) drains it and calls `AlertDeliveryService` off the monitoring path, so slow email/webhook calls cannot block checks.
+- **Channels:** per-user `AlertSettings` (`GET/PUT /api/alerts/settings`, `POST /api/alerts/test`). Email goes to the account email via `smtp.gmail.com:587` using server config `Gmail__Email` / `Gmail__AppPassword`; if unset, email is skipped and logged. Discord/Slack use the user's saved incoming webhook URLs with an `HttpClient` (10s timeout, no redirects).
+- **Official hosts only:** `WebhookUrlValidator` accepts HTTPS default-port URLs on exact hosts `discord.com`/`discordapp.com` (`/api/webhooks/{digits}/{token}` or `/api/v{n}/webhooks/...`) and `hooks.slack.com` (`/services/{token}/{token}/{token}`), rejecting userinfo, queries, fragments, look-alike suffixes and encoded separators; URLs are re-validated before every send.
+- **Send once, isolate failures:** each enabled/configured channel is attempted once per alert with no retries; failures are caught and logged per channel. Secrets and webhook URLs are never logged.
+- **Alert settings page:** `/alerts` in the React app configures email/webhooks, validates URLs client-side with the same rules, saves via the API and can send a per-channel test.
 
 ## 8. ML service
 

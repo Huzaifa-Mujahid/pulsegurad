@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using PulseGuard.Data;
 using PulseGuard.Data.Entities;
+using PulseGuard.Hubs;
 using PulseGuard.Monitoring;
 using PulseGuard.Services;
 
@@ -53,6 +55,31 @@ builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<MonitorService>();
 builder.Services.AddScoped<MonitorInsightsService>();
+builder.Services.AddScoped<AlertSettingsService>();
+builder.Services.AddScoped<AlertDeliveryService>();
+
+// Real-time live check updates (Task 5): SignalR hub, per-user groups, camelCase JSON.
+builder.Services.AddSignalR()
+    .AddJsonProtocol(options =>
+    {
+        options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+        options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
+builder.Services.AddSingleton<IMonitorEventPublisher, SignalRMonitorEventPublisher>();
+
+// Alerts (Task 5): Gmail SMTP + official Discord/Slack webhooks, delivered off the monitoring path.
+builder.Services.AddOptions<GmailOptions>()
+    .Configure<IConfiguration>((options, configuration) =>
+        configuration.GetSection(GmailOptions.SectionName).Bind(options));
+builder.Services.AddSingleton<IEmailAlertSender, GmailSmtpEmailSender>();
+builder.Services.AddHttpClient(HttpWebhookAlertSender.HttpClientName, client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(10);
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<IAlertWebhookSender, HttpWebhookAlertSender>();
+builder.Services.AddSingleton<IAlertQueue, AlertQueue>();
+builder.Services.AddHostedService<AlertDispatcher>();
 
 // Frontend CORS (Task 4): explicit dev origins; override with Cors__AllowedOrigins__0 etc.
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
@@ -94,6 +121,23 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             ClockSkew = TimeSpan.FromSeconds(30),
             NameClaimType = JwtRegisteredClaimNames.Sub
         };
+
+        // Browsers cannot set an Authorization header on WebSockets, so the SignalR client
+        // supplies its JWT as ?access_token=... only for the hub path. REST keeps the header.
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(accessToken)
+                    && context.HttpContext.Request.Path.StartsWithSegments(MonitorHub.Route))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
+        };
     });
 
 builder.Services.AddAuthorization();
@@ -124,6 +168,7 @@ app.MapGet("/api/health", () => Results.Ok(new
 }));
 
 app.MapControllers();
+app.MapHub<MonitorHub>(MonitorHub.Route);
 
 app.Run();
 

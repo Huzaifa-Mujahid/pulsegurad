@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using PulseGuard.Data;
 using PulseGuard.Data.Entities;
 using PulseGuard.Monitoring;
+using PulseGuard.Services;
 using Monitor = PulseGuard.Data.Entities.Monitor;
 
 namespace PulseGuard.Tests.Monitoring;
@@ -17,10 +18,14 @@ public class MonitoringEngineTests : IAsyncLifetime
     private ScriptedWebsiteChecker _checker = null!;
     private MonitoringOptions _options = null!;
     private MonitoringEngine _engine = null!;
+    private RecordingMonitorEventPublisher _eventPublisher = null!;
+    private RecordingAlertQueue _alertQueue = null!;
 
     public async Task InitializeAsync()
     {
         _checker = new ScriptedWebsiteChecker();
+        _eventPublisher = new RecordingMonitorEventPublisher();
+        _alertQueue = new RecordingAlertQueue();
         _options = new MonitoringOptions
         {
             Enabled = true,
@@ -31,11 +36,13 @@ public class MonitoringEngineTests : IAsyncLifetime
         };
 
         var services = new ServiceCollection();
-        services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Warning));
+        services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Critical));
         services.AddDbContext<PulseGuardDbContext>(options =>
             options.UseSqlite($"Data Source={_dbPath};Pooling=False;Default Timeout=30"));
         services.AddSingleton<IWebsiteChecker>(_checker);
         services.AddSingleton<IOptions<MonitoringOptions>>(Options.Create(_options));
+        services.AddSingleton<IMonitorEventPublisher>(_eventPublisher);
+        services.AddSingleton<IAlertQueue>(_alertQueue);
         services.AddSingleton<MonitoringEngine>();
 
         _provider = services.BuildServiceProvider();
@@ -507,6 +514,144 @@ public class MonitoringEngineTests : IAsyncLifetime
         Assert.InRange(_checker.MaxConcurrentChecks, 1, 2);
         Assert.Equal(2, _checker.MaxConcurrentChecks);
         Assert.Equal(6, await WithDbAsync(db => db.PingLogs.CountAsync()));
+    }
+
+    [Fact]
+    public async Task CheckMonitor_PublishesOwnerLiveUpdates_AndQueuesIncidentAlertsOnce()
+    {
+        var monitor = await SeedMonitorAsync("https://alerts.example.com/health");
+        await _engine.InitializeAsync();
+
+        _checker.Enqueue(
+            _checker.Failure("timeout 1"),
+            _checker.Failure("timeout 2"),
+            _checker.Failure("HTTP 503 Service Unavailable"),
+            _checker.Failure("still down"),
+            _checker.Success(latencyMs: 120, statusCode: 200),
+            _checker.Success(latencyMs: 110, statusCode: 200),
+            _checker.Failure("refused"),
+            _checker.Failure("refused"),
+            _checker.Failure("refused"),
+            _checker.Success(latencyMs: 90, statusCode: 200));
+
+        // Two failures: no incident yet, so no alert — but every check still publishes a live event.
+        await _engine.CheckMonitorAsync(monitor.Id);
+        await _engine.CheckMonitorAsync(monitor.Id);
+        Assert.Equal(2, _eventPublisher.Published.Count);
+        Assert.All(_eventPublisher.Published, p => Assert.Equal(monitor.UserId, p.UserId));
+        Assert.Equal(MonitorStatus.Degraded, _eventPublisher.Published[1].Event.Status);
+        Assert.False(_eventPublisher.Published[1].Event.Success);
+        Assert.Equal(5000, _eventPublisher.Published[1].Event.LatencyMs);
+        Assert.Equal("timeout 2", _eventPublisher.Published[1].Event.Error);
+        Assert.Empty(_alertQueue.Enqueued);
+
+        // Third failure opens the incident exactly once.
+        await _engine.CheckMonitorAsync(monitor.Id);
+        var openAlert = Assert.Single(_alertQueue.Enqueued);
+        Assert.Equal(AlertEventType.IncidentOpened, openAlert.Type);
+        Assert.Equal(monitor.UserId, openAlert.UserId);
+        Assert.Equal(monitor.Id, openAlert.MonitorId);
+        Assert.Equal("Engine test monitor", openAlert.MonitorName);
+        Assert.Equal("https://alerts.example.com/health", openAlert.MonitorUrl);
+        Assert.Contains("3 consecutive failures", openAlert.Reason);
+        Assert.Contains("HTTP 503", openAlert.Reason);
+        Assert.Null(openAlert.DurationSeconds);
+        var downEvent = _eventPublisher.Published[2].Event;
+        Assert.Equal(MonitorStatus.Down, downEvent.Status);
+        Assert.Null(downEvent.StatusCode);
+        Assert.False(downEvent.Success);
+        Assert.Equal(5000, downEvent.LatencyMs);
+        Assert.Equal("HTTP 503 Service Unavailable", downEvent.Error);
+        Assert.Equal(monitor.Id, downEvent.MonitorId);
+
+        // A fourth failure while the incident is already open publishes an event but no duplicate alert.
+        await _engine.CheckMonitorAsync(monitor.Id);
+        Assert.Single(_alertQueue.Enqueued);
+        Assert.Equal(4, _eventPublisher.Published.Count);
+        Assert.Equal(MonitorStatus.Down, _eventPublisher.Published[3].Event.Status);
+
+        // First success closes the incident and queues one close alert.
+        var recovered = await _engine.CheckMonitorAsync(monitor.Id);
+        Assert.NotNull(recovered);
+        Assert.Equal(2, _alertQueue.Enqueued.Count);
+        var closeAlert = _alertQueue.Enqueued[1];
+        Assert.Equal(AlertEventType.IncidentClosed, closeAlert.Type);
+        Assert.Equal(openAlert.IncidentId, closeAlert.IncidentId);
+        Assert.Equal(openAlert.StartedAt, closeAlert.StartedAt);
+        Assert.Equal(openAlert.Reason, closeAlert.Reason);
+        Assert.NotNull(closeAlert.DurationSeconds);
+        Assert.True(closeAlert.DurationSeconds >= 0);
+        var operationalEvent = _eventPublisher.Published[4].Event;
+        Assert.Equal(MonitorStatus.Operational, operationalEvent.Status);
+        Assert.True(operationalEvent.Success);
+        Assert.Equal(120, operationalEvent.LatencyMs);
+        Assert.Equal(200, operationalEvent.StatusCode);
+
+        // Another success sends no alert.
+        await _engine.CheckMonitorAsync(monitor.Id);
+        Assert.Equal(2, _alertQueue.Enqueued.Count);
+
+        // A fresh 3-failure streak opens a second incident with a single new alert.
+        await _engine.CheckMonitorAsync(monitor.Id);
+        await _engine.CheckMonitorAsync(monitor.Id);
+        Assert.Equal(2, _alertQueue.Enqueued.Count);
+        await _engine.CheckMonitorAsync(monitor.Id);
+        Assert.Equal(3, _alertQueue.Enqueued.Count);
+        Assert.Equal(AlertEventType.IncidentOpened, _alertQueue.Enqueued[2].Type);
+        Assert.NotEqual(openAlert.IncidentId, _alertQueue.Enqueued[2].IncidentId);
+
+        // The first success of the second streak closes it with one more close alert.
+        var recoveredAgain = await _engine.CheckMonitorAsync(monitor.Id);
+        Assert.NotNull(recoveredAgain);
+        Assert.Equal(4, _alertQueue.Enqueued.Count);
+        Assert.Equal(AlertEventType.IncidentClosed, _alertQueue.Enqueued[3].Type);
+        Assert.Equal(_alertQueue.Enqueued[2].IncidentId, _alertQueue.Enqueued[3].IncidentId);
+
+        // Every check (10) produced exactly one live event, always scoped to the monitor owner.
+        Assert.Equal(10, _eventPublisher.Published.Count);
+        Assert.All(_eventPublisher.Published, p => Assert.Equal(monitor.UserId, p.UserId));
+        Assert.All(_eventPublisher.Published, p => Assert.Equal(monitor.Id, p.Event.MonitorId));
+    }
+
+    [Fact]
+    public async Task PublisherAndQueueFailures_DoNotBreakMonitoringOrIncidents()
+    {
+        var monitor = await SeedMonitorAsync();
+        await _engine.InitializeAsync();
+
+        _eventPublisher.ThrowOnPublish = new InvalidOperationException("hub unavailable");
+        _alertQueue.ThrowOnEnqueue = true;
+        _checker.Enqueue(_checker.Failure("f1"), _checker.Failure("f2"), _checker.Failure("f3"));
+
+        var first = await _engine.CheckMonitorAsync(monitor.Id);
+        var second = await _engine.CheckMonitorAsync(monitor.Id);
+        var third = await _engine.CheckMonitorAsync(monitor.Id);
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.NotNull(third);
+        Assert.Equal(3, (await GetLogsAsync(monitor.Id)).Count);
+        Assert.Equal(MonitorStatus.Down, await GetStatusAsync(monitor.Id));
+        var incident = Assert.Single(await GetIncidentsAsync(monitor.Id));
+        Assert.Null(incident.EndedAt);
+
+        // Recovery still works with both side channels failing.
+        _checker.Enqueue(_checker.Success());
+        var recovered = await _engine.CheckMonitorAsync(monitor.Id);
+        Assert.NotNull(recovered);
+        Assert.True(recovered!.Success);
+        Assert.Equal(MonitorStatus.Operational, await GetStatusAsync(monitor.Id));
+        Assert.NotNull((await GetIncidentsAsync(monitor.Id))[0].EndedAt);
+
+        // A full queue is also harmless (alert dropped, monitoring continues).
+        _alertQueue.ThrowOnEnqueue = false;
+        _alertQueue.Full = true;
+        _checker.Enqueue(_checker.Failure("f4"), _checker.Failure("f5"), _checker.Failure("f6"));
+        await _engine.CheckMonitorAsync(monitor.Id);
+        await _engine.CheckMonitorAsync(monitor.Id);
+        Assert.NotNull(await _engine.CheckMonitorAsync(monitor.Id));
+        Assert.Equal(MonitorStatus.Down, await GetStatusAsync(monitor.Id));
+        Assert.Empty(_alertQueue.Enqueued);
     }
 
     [Fact]

@@ -3,21 +3,28 @@
 PulseGuard checks websites on a schedule, records latency and status, opens incidents after 3
 consecutive failures, sends alerts, and shows a live dashboard plus optional public status pages.
 
-- **Frontend:** React 18 + Vite + TypeScript + Tailwind CSS (`frontend/`) — Task 4 ✅
-- **Backend:** C# .NET 10 Web API + EF Core + PostgreSQL + SignalR (`backend-csharp/`)
+- **Frontend:** React 18 + Vite + TypeScript + Tailwind CSS (`frontend/`) — Task 5 ✅
+- **Backend:** C# .NET 10 Web API + EF Core + PostgreSQL + SignalR (`backend-csharp/`) — Tasks 1–5 ✅
 - **ML service:** Python FastAPI + Pandas/NumPy/scikit-learn/Matplotlib (`ml-python/`) — Task 7–8
 - **Docs:** `docs/architecture.md`, `docs/API.md`, `docs/HANDOFF.md`, `docs/DSA.md`, `docs/design/`
 
 ## Current status
 
-Tasks 1–4 are complete: repo setup, PostgreSQL schema + migrations, JWT auth (register/login/me),
+Tasks 1–5 are complete: repo setup, PostgreSQL schema + migrations, JWT auth (register/login/me),
 per-user monitor CRUD, the custom data structures (`CustomMinHeap`, `CircularBuffer`,
 `DomainTrie`), the monitoring engine (heap-scheduled checks, SSRF-safe HTTP/DNS/ICMP/TLS probes,
-incidents after 3 failures, 30-day log retention), and the React frontend (register, login,
-dashboard with status dots/latency bars/uptime, add/edit/delete monitor, monitor detail with
-latency chart, check logs and incidents, loading/empty/error states, dark/light themes, mobile
-layout) backed by two new read endpoints (`/api/monitors/overview`, `/api/monitors/{id}/detail`)
-and CORS. See `docs/HANDOFF.md`, `docs/API.md`, `docs/DSA.md`, and `docs/architecture.md`.
+incidents after 3 failures, 30-day log retention), the React frontend (register, login, dashboard
+with status dots/latency bars/uptime, add/edit/delete monitor, monitor detail with latency chart,
+check logs and incidents, loading/empty/error states, dark/light themes, mobile layout, backed by
+`/api/monitors/overview` and `/api/monitors/{id}/detail` + CORS), and Task 5: SignalR live updates
+on `/hubs/monitors` (`monitorChecked` per check, per-user groups, reconnection + resync, polling
+fallback), incident open/close alerts through Gmail SMTP + Discord/Slack webhooks (send-once,
+non-blocking, official webhook hosts only) and the `/alerts` settings page with per-channel test
+button. See `docs/HANDOFF.md`, `docs/API.md`, `docs/DSA.md`, and `docs/architecture.md`.
+
+Alert env vars (optional; blank = email alerts skipped): `Gmail__Email`, `Gmail__AppPassword`.
+Discord/Slack webhook URLs are configured per user in the app, not env vars. Never commit `.env`,
+app passwords or real webhook URLs.
 
 ## Prerequisites
 
@@ -63,6 +70,11 @@ serves the production build on `http://localhost:4173`. Both origins are allowed
 CORS policy (`Cors:AllowedOrigins` in `backend-csharp/appsettings.json`, overridable with
 `Cors__AllowedOrigins__0`, etc. — see `.env.example`). See `frontend/README.md` for the UI details.
 
+SignalR live updates connect to `${VITE_API_URL}/hubs/monitors`; alert settings (email + Discord/Slack
+webhooks) are managed per user at `/alerts`. Optional server env vars for incident emails:
+`Gmail__Email` and `Gmail__AppPassword` (Gmail app password, not your normal password); leave blank
+to skip email alerts. Webhook URLs are saved per user in the app, never in env files.
+
 Quick smoke test:
 
 ```powershell
@@ -78,36 +90,39 @@ Invoke-RestMethod http://localhost:5080/api/monitors/overview -Headers $headers
 ## Tests
 
 ```powershell
-dotnet test backend-csharp
+dotnet test backend-csharp      # → 218 passed, 0 failed
 
 # Frontend typecheck + production build
 cd frontend
-npm run build
+npm run build                   # tsc --noEmit && vite build
 ```
 
 Tests use `WebApplicationFactory` + SQLite in-memory for the API (monitoring disabled there), plus
 monitoring-engine tests with a scripted checker and a temporary SQLite database. They cover
 registration/login/JWT, password hashing, monitor CRUD, per-user isolation, validation, the EF
 model/index, custom data structures, incidents, SSRF blocking, concurrency limiting, log retention,
-the dashboard/detail rollups, query validation, 401/404 behaviour and CORS preflight. They do not
-need Docker or a running PostgreSQL (and do not call real websites).
+the dashboard/detail rollups, query validation, 401/404 behaviour, CORS preflight, webhook host
+validation, alert settings/test/delivery (send-once, per-channel failure isolation, non-blocking
+queue) and SignalR hub auth/group isolation/reconnect over long polling. They do not need Docker or
+a running PostgreSQL (and do not call real websites, SMTP or webhooks).
 
 ## Project layout
 
 ```
 backend-csharp/          .NET 10 Web API
-  Controllers/           thin REST controllers (/api/auth, /api/monitors, /api/monitors/overview, /api/monitors/{id}/detail)
-  Services/              AuthService, JwtTokenService, MonitorService, MonitorInsightsService
-  Contracts/             request/response DTOs
-  Monitoring/            MonitoringEngine, WebsiteChecker, SsrfGuard, log retention (Task 3)
-  Data/                  DbContext + entities
+  Controllers/           thin REST controllers (/api/auth, /api/monitors, /api/alerts)
+  Services/              AuthService, JwtTokenService, MonitorService, MonitorInsightsService, AlertSettingsService, AlertDeliveryService, AlertQueue/AlertDispatcher, WebhookUrlValidator
+  Contracts/             request/response DTOs + realtime event contract
+  Monitoring/            MonitoringEngine, WebsiteChecker, SsrfGuard, log retention, MonitorEventPublisher
+  Hubs/                  MonitorHub (/hubs/monitors, per-user SignalR groups)
+  Data/                  DbContext + entities (Users, Monitors, PingLogs, Incidents, AlertSettings)
   DataStructures/        CustomMinHeap, CircularBuffer, DomainTrie (Task 2)
   Migrations/            EF Core migrations (PostgreSQL)
-  Tests/                 xUnit tests (+ Tests/Monitoring for Task 3)
-frontend/                React + Vite + TypeScript + Tailwind app (Task 4)
-  src/pages/             Login, Register, Dashboard, MonitorDetail, NotFound
+  Tests/                 xUnit tests (+ Tests/Monitoring, Tests/Alerts, RealtimeTests for Task 5)
+frontend/                React + Vite + TypeScript + Tailwind app
+  src/pages/             Login, Register, Dashboard, MonitorDetail, AlertSettings, NotFound
   src/components/        layout, modals, latency chart, icons, shared UI
-  src/lib/               API client, auth context, theme, formatting helpers
+  src/lib/               API client, SignalR realtime hook, webhook validation, auth context, theme, formatting helpers
 ml-python/               FastAPI ML service (placeholder until Task 7–8)
 docs/                    architecture, API, handoff, DSA, design exports, team plan
 docker-compose.yml       local PostgreSQL

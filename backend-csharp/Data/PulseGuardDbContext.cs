@@ -14,6 +14,8 @@ public class PulseGuardDbContext(DbContextOptions<PulseGuardDbContext> options) 
 
     public DbSet<Incident> Incidents => Set<Incident>();
 
+    public DbSet<AlertSettings> AlertSettings => Set<AlertSettings>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -79,6 +81,20 @@ public class PulseGuardDbContext(DbContextOptions<PulseGuardDbContext> options) 
             entity.HasOne(i => i.Monitor)
                 .WithMany(m => m.Incidents)
                 .HasForeignKey(i => i.MonitorId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AlertSettings>(entity =>
+        {
+            entity.ToTable("AlertSettings");
+            entity.HasKey(a => a.UserId);
+            entity.Property(a => a.EmailEnabled).IsRequired();
+            entity.Property(a => a.DiscordWebhookUrl).HasMaxLength(2048);
+            entity.Property(a => a.SlackWebhookUrl).HasMaxLength(2048);
+            entity.Property(a => a.UpdatedAt).IsRequired();
+            entity.HasOne(a => a.User)
+                .WithOne(u => u.AlertSettings)
+                .HasForeignKey<AlertSettings>(a => a.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

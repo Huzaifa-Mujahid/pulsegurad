@@ -116,3 +116,42 @@ export interface MonitorDetail {
   logs: MonitorLog[];
   incidents: MonitorIncident[];
 }
+
+export interface AlertSettings {
+  emailEnabled: boolean;
+  accountEmail: string;
+  smtpConfigured: boolean;
+  discordWebhookUrl: string | null;
+  slackWebhookUrl: string | null;
+  updatedAt: string | null;
+}
+
+export interface UpdateAlertSettingsRequest {
+  emailEnabled: boolean;
+  discordWebhookUrl: string | null;
+  slackWebhookUrl: string | null;
+}
+
+export type AlertChannel = 'email' | 'discord' | 'slack';
+
+export interface AlertChannelResult {
+  channel: AlertChannel | string;
+  sent: boolean;
+  detail: string | null;
+  error: string | null;
+}
+
+export interface AlertTestResponse {
+  results: AlertChannelResult[];
+}
+
+/** SignalR `monitorChecked` payload pushed only to the monitor owner's group. */
+export interface MonitorCheckedEvent {
+  monitorId: string;
+  status: MonitorStatus;
+  success: boolean;
+  latencyMs: number;
+  statusCode: number | null;
+  error: string | null;
+  checkedAt: string;
+}

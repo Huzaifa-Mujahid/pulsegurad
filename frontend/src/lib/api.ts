@@ -1,9 +1,12 @@
 import type {
+  AlertSettings,
+  AlertTestResponse,
   AuthResponse,
   Monitor,
   MonitorDetail,
   MonitorOverview,
   MonitorRequest,
+  UpdateAlertSettingsRequest,
   User,
 } from '../types';
 
@@ -215,5 +218,17 @@ export const api = {
 
   deleteMonitor(id: string): Promise<void> {
     return request<void>(`/api/monitors/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  alertSettings(signal?: AbortSignal): Promise<AlertSettings> {
+    return request<AlertSettings>('/api/alerts/settings', { signal });
+  },
+
+  updateAlertSettings(body: UpdateAlertSettingsRequest): Promise<AlertSettings> {
+    return request<AlertSettings>('/api/alerts/settings', { method: 'PUT', body });
+  },
+
+  testAlerts(): Promise<AlertTestResponse> {
+    return request<AlertTestResponse>('/api/alerts/test', { method: 'POST' });
   },
 };

@@ -29,8 +29,10 @@ import {
   monitorHost,
   monitorSubtitle,
 } from '../lib/format';
+import { useMonitorRealtime } from '../lib/realtime';
 import type {
   Monitor,
+  MonitorCheckedEvent,
   MonitorOverview,
   MonitorOverviewItem,
   MonitorStatus,
@@ -128,6 +130,13 @@ function MonitorRow({
             />
           ))}
         </div>
+
+        <span
+          className="hidden w-14 shrink-0 text-right font-metric text-metric-sm text-subtle tabular-nums sm:block"
+          title={item.lastLatencyMs !== null ? 'Last latency' : undefined}
+        >
+          {formatMs(item.lastLatencyMs)}
+        </span>
 
         <span className="w-16 shrink-0 text-right font-metric text-metric-sm text-ink tabular-nums">
           {formatPercent(item.uptimePercent)}
@@ -309,6 +318,7 @@ export function DashboardPage() {
   >({ mode: 'closed' });
   const [deleting, setDeleting] = useState<Monitor | null>(null);
   const requestIdRef = useRef(0);
+  const syncTimerRef = useRef<number | null>(null);
 
   const load = useCallback(async (mode: 'initial' | 'refresh' | 'silent') => {
     const requestId = ++requestIdRef.current;
@@ -336,13 +346,83 @@ export function DashboardPage() {
     void load('initial');
   }, [load]);
 
-  // Light polling until Task 5 adds live SignalR updates.
+  // Coalesce bursts of live check events into one silent REST refresh so rollups and charts catch up.
+  const scheduleResync = useCallback(() => {
+    if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      void load('silent');
+    }, 350);
+  }, [load]);
+
+  useEffect(
+    () => () => {
+      if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+    },
+    [],
+  );
+
+  const handleChecked = useCallback(
+    (event: MonitorCheckedEvent) => {
+      setOverview((current) => {
+        if (!current) return current;
+        let found = false;
+        const monitors = current.monitors.map((item) => {
+          if (item.id !== event.monitorId) return item;
+          found = true;
+          return {
+            ...item,
+            status: event.status,
+            lastCheckedAt: event.checkedAt,
+            lastLatencyMs: event.latencyMs,
+            lastSuccess: event.success,
+          };
+        });
+        if (!found) return current;
+
+        let operationalCount = 0;
+        let degradedCount = 0;
+        let downCount = 0;
+        let pendingCount = 0;
+        for (const item of monitors) {
+          if (item.status === 'Operational') operationalCount += 1;
+          else if (item.status === 'Degraded') degradedCount += 1;
+          else if (item.status === 'Down') downCount += 1;
+          else pendingCount += 1;
+        }
+
+        return {
+          ...current,
+          monitors,
+          operationalCount,
+          degradedCount,
+          downCount,
+          pendingCount,
+          lastCheckedAt: event.checkedAt,
+        };
+      });
+      scheduleResync();
+    },
+    [scheduleResync],
+  );
+
+  const realtimeStatus = useMonitorRealtime(handleChecked, scheduleResync);
+
+  // Polling is a fallback only while the SignalR connection is not live.
   useEffect(() => {
+    if (realtimeStatus === 'live') return;
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') void load('silent');
     }, 15_000);
     return () => window.clearInterval(interval);
-  }, [load]);
+  }, [load, realtimeStatus]);
+
+  const realtimeLabel =
+    realtimeStatus === 'live'
+      ? 'Live'
+      : realtimeStatus === 'connecting'
+        ? 'Connecting…'
+        : 'Reconnecting…';
 
   const monitors = overview?.monitors ?? [];
   const normalizedQuery = search.trim().toLowerCase();
@@ -405,6 +485,13 @@ export function DashboardPage() {
           </div>
 
           <div className="flex flex-1 flex-wrap items-center justify-end gap-2 sm:flex-none">
+            <span
+              role="status"
+              aria-live="polite"
+              className="whitespace-nowrap font-body text-body-sm text-subtle"
+            >
+              {realtimeLabel}
+            </span>
             <label className="relative flex w-full min-w-[150px] items-center sm:w-56">
               <span className="sr-only">Search monitors</span>
               <span

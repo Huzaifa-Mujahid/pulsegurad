@@ -2,6 +2,107 @@
 
 > Update this file at the end of every task. Newest entry on top.
 
+## Task 5 — SignalR live updates + incident alerts ✅ (Huzaifa)
+
+**Branch:** `main` (user asked to commit/push directly to `main` instead of creating `task-5-live-alerts`)
+**Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)
+
+### What was done
+
+- **Database:** new `AlertSettings` entity/table (`UserId` PK/FK → `Users` cascade delete,
+  `EmailEnabled`, nullable `DiscordWebhookUrl` / `SlackWebhookUrl` max 2048, `UpdatedAt`) +
+  `User.AlertSettings` nav. Migration `20261218150632_AddAlertSettings` (generated with `dotnet ef`).
+- **Alert settings API (`/api/alerts`, user-scoped):**
+  - `GET /api/alerts/settings` → `AlertSettingsResponse` (`emailEnabled`, `accountEmail`,
+    `smtpConfigured`, `discordWebhookUrl`, `slackWebhookUrl`, `updatedAt`).
+  - `PUT /api/alerts/settings` → saves email toggle + webhook URLs (blank clears a channel);
+    rejects non-official webhook URLs with `400` and the exact client-mirrored error messages.
+  - `POST /api/alerts/test` → sends one test to each enabled/configured channel and returns
+    `{ results: [{ channel, sent, detail, error }] }` (`"email" | "discord" | "slack"`); `400`
+    when nothing is enabled/configured. Per-channel failures are `sent: false` inside a `200`.
+  - Files: `Controllers/AlertsController.cs`, `Services/AlertSettingsService.cs`,
+    `Contracts/AlertContracts.cs`, `Data/Entities/AlertSettings.cs`.
+- **Webhook validation** (`Services/WebhookUrlValidator.cs`): HTTPS only, default port, no
+  userinfo/query/fragment, exact hosts `discord.com`/`discordapp.com` (`/api/webhooks/{digits}/{token}`
+  or `/api/v{n}/webhooks/...`) and `hooks.slack.com` (`/services/{token}/{token}/{token}`); rejects
+  suffix/look-alike hosts, encoded separators and empty/dot segments. Re-validated before every send.
+- **Incident alerts:** `AlertQueue` (`IAlertQueue`, bounded `Channel` capacity 1000, DropWrite) +
+  `AlertDispatcher` (`BackgroundService`) + `AlertDeliveryService` + `AlertSenders`
+  (`IEmailAlertSender` Gmail SMTP `smtp.gmail.com:587` via `GmailOptions`; Discord/Slack webhook
+  `HttpClient` 10s timeout, no redirects). `MonitoringEngine` queues exactly one alert when an
+  incident opens and one when the open incident closes, always off the monitoring loop; a slow/failing
+  channel is isolated and logged, no retries (send-once). `GmailOptions` binds `Gmail:Email` /
+  `Gmail:AppPassword` (`Gmail__Email`, `Gmail__AppPassword`); whitespace in the app password is
+  stripped and `smtpConfigured` requires both. Email is skipped/logged when SMTP is not configured.
+- **SignalR:** `Hubs/MonitorHub.cs` at `/hubs/monitors` (`[Authorize]`, JSON camelCase + string
+  enums). On connect joins only group `user:{userId:D}`; no client-invocable methods. JWT accepted
+  from the `access_token` query **only** for the hub path via `JwtBearerEvents.OnMessageReceived`
+  (REST stays header-only). `MonitorEventPublisher` / `Monitoring/MonitorEventPublisher.cs` emits
+  `monitorChecked` (`MonitorCheckedEvent`: `monitorId`, `status`, `success`, `latencyMs`,
+  `statusCode`, `error`, `checkedAt`) after every check to the owner only; publisher failures are
+  swallowed and never affect checks.
+- **Frontend (`frontend/`):**
+  - `src/lib/realtime.ts` — `useMonitorRealtime` SignalR hook (`connecting | live | reconnecting`):
+    connects to `${VITE_API_URL}/hubs/monitors` with `accessTokenFactory` and
+    `withCredentials: false` (bearer auth, no cookie CORS needed), jittered exponential backoff
+    auto-reconnect (6 attempts then fresh manual restart loop), restarts on `online` /
+    `visibilitychange`, resync callback on (re)connect, full cleanup on unmount.
+  - `DashboardPage.tsx` / `MonitorDetailPage.tsx` — apply `monitorChecked` optimistically (status,
+    last latency, last checked, success/code/error, counts/uptime), debounce a silent REST reload
+    (350 ms) to refresh rollups/buckets/charts, fall back to the existing 15s visible-tab polling
+    only when the hub is not live. Dashboard shows a `Last latency` column and the subtle live
+    connection status (`Live` / `Connecting…` / `Reconnecting…`) in the header controls; detail
+    page shows the same status text next to its actions.
+  - `src/pages/AlertSettingsPage.tsx` at `/alerts` (sidebar nav "Alerts" with bell icon):
+    email checkbox + account email + server SMTP hint when not configured, Discord/Slack URL fields
+    with `aria-invalid` + `role="alert"` inline validation (`src/lib/webhookValidation.ts` mirrors the
+    backend rules), Save changes, Send test alert (disabled while dirty/saving/testing), saved
+    notice, per-channel test results with status dots and detail/error.
+  - `npm install @microsoft/signalr@^10.0.11` (server is 10.0.16).
+- **Docs/env:** `docs/API.md` (alert endpoints/objects/SignalR), `docs/architecture.md`,
+  `README.md`, `frontend/README.md`, `.env.example` (`Gmail__Email`, `Gmail__AppPassword` under a
+  Task 5 alerts section, blank placeholders; webhooks configured per user in the app).
+
+### Verification
+
+```powershell
+$env:PATH = "C:\Users\ST\.dotnet10;" + $env:PATH
+dotnet test backend-csharp      # → 218 passed, 0 failed
+
+cd frontend
+npm run build                   # → tsc --noEmit && vite build passed
+```
+
+- New tests: `Tests/Alerts/WebhookUrlValidatorTests.cs`, `Tests/Alerts/AlertApiTests.cs`,
+  `Tests/Alerts/AlertDeliveryTests.cs`, `Tests/Alerts/AlertSenderTests.cs`, `Tests/RealtimeTests.cs`
+  (SignalR client over long polling: auth/query token restricted to hub path, two-user group
+  isolation + payload, reconnect rejoin) and extended `Tests/Monitoring/MonitoringEngineTests.cs`
+  (open/close alerts once, live event per check, publisher/queue failure isolation).
+- Frontend browser-checked against a temporary mock API/Vite (removed afterwards): `/alerts` load,
+  invalid Discord URL inline error + `aria-invalid`, dirty disables test, save + test results
+  (Email failed because mock SMTP unconfigured, Discord/Slack sent), dashboard latency column and
+  `Reconnecting…` fallback status when the hub was unavailable, detail page render.
+- **Not run live:** Docker is still not installed, so PostgreSQL + migrations + real SMTP/webhook
+  delivery + live SignalR against the real API were not exercised end-to-end. The migration was
+  generated with Npgsql; backend covered by SQLite-backed tests and the SignalR client test.
+
+### Notes for the next person (Task 6 — Aliyan: search + public status pages)
+
+- Search (`GET /api/monitors/search?q=...`) can wire in `DomainTrie` (still unused by the API);
+  keep results user-scoped. Public status pages need a `Slug` on `Monitors` (new migration), an
+  `isPublic` filter and no emails/webhooks/private monitors in the response.
+- Alert queue is **in-memory** (bounded, drop-if-full) and delivery is best-effort once, no retry
+  store; if durable alert history is ever needed, persist it before enqueueing.
+- SignalR hub path is `/hubs/monitors`; frontend hook `useMonitorRealtime(onChecked, onResync)`
+  expects `monitorChecked` with the shape in `docs/API.md`. Keep `withCredentials: false` unless
+  the backend CORS policy is changed to allow credentials.
+- Run `dotnet ef database update --project backend-csharp` on a machine with Docker to apply
+  `AddAlertSettings` (plus earlier migrations).
+- Never commit `.env`, Gmail app passwords or real webhook URLs; webhooks are per-user settings
+  stored in `AlertSettings`, Gmail SMTP is server config via env vars.
+
+---
+
 ## Task 4 — React frontend ✅ (Aimen)
 
 **Branch:** `main` (user asked to commit/push directly to `main` instead of creating `task-4-frontend`)

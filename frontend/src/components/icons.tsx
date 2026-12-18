@@ -185,3 +185,20 @@ export function ChartIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function BellIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6.8a4 4 0 0 1 8 0c0 3 1.2 4.2 1.2 4.2H2.8S4 9.8 4 6.8Z" />
+      <path d="M6.5 13a1.6 1.6 0 0 0 3 0" />
+    </Icon>
+  );
+}
+
+export function SendIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M13.5 2.5L7.3 8.7M13.5 2.5l-4 11-2.2-4.8L2.5 6.5l11-4Z" />
+    </Icon>
+  );
+}
