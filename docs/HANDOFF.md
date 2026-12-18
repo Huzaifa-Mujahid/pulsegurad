@@ -2,6 +2,23 @@
 
 > Update this file at the end of every task. Newest entry on top.
 
+## Task assignments
+
+| Task | Scope | Owner | Git identity (username / email) |
+|---|---|---|---|
+| 1 | Setup, DB, auth, monitor CRUD | Huzaifa | `Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com` |
+| 2 | Custom data structures | Aliyan | `muhammadaliyanshahid` / `jimastronaut@gmail.com` |
+| 3 | Monitoring engine | Abdullah | `imabdullah-dev` / `imabdullahzahid1@gmail.com` |
+| 4 | React frontend + insights endpoints | Aimen | `abcdefgayman2006-ai` / `abcdefgayman2006@gmail.com` |
+| 5 | SignalR + incident alerts | Huzaifa | `Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com` |
+| 6 | Search (DomainTrie) + public status pages | Aliyan | `muhammadaliyanshahid` / `jimastronaut@gmail.com` |
+| 7 | ML service — anomaly detection (Python) | Abdullah | `imabdullah-dev` / `imabdullahzahid1@gmail.com` |
+| 8 | ML service — reports (PDF/PNG) | Aimen | `abcdefgayman2006-ai` / `abcdefgayman2006@gmail.com` |
+| 9 | Plan limits (backend + pricing UI) | Huzaifa | `Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com` |
+
+Commits for a task's branch are made with that task's owner identity (username / email) and pushed
+directly to `main`.
+
 ## Task 9 — Plan limits (Free/Pro) ✅
 
 **Branch:** `main` (direct commit)
