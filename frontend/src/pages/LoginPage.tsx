@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AuthShell } from '../components/AuthShell';
 import { ErrorBanner, Spinner, buttonPrimary, inputClass } from '../components/ui';
 import { useAuth } from '../lib/auth';
-import { ApiError, getErrorMessage } from '../lib/api';
+import { getErrorMessage } from '../lib/api';
 
 interface LocationState {
   from?: { pathname?: string };
@@ -38,11 +38,7 @@ export function LoginPage() {
       await login(trimmedEmail, password);
       navigate(redirectTo, { replace: true });
     } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 401) {
-        setError('Invalid email or password.');
-      } else {
-        setError(getErrorMessage(caught));
-      }
+      setError(getErrorMessage(caught));
       setSubmitting(false);
     }
   }

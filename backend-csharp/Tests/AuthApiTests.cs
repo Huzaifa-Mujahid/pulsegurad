@@ -2,11 +2,9 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PulseGuard.Data;
-using PulseGuard.Data.Entities;
 
 namespace PulseGuard.Tests;
 
@@ -21,106 +19,49 @@ public class AuthApiTests : IClassFixture<TestWebAppFactory>
     }
 
     [Fact]
-    public async Task Register_WithValidData_Returns201FreeUserAndUsableToken()
+    public async Task Me_WithValidSupabaseToken_ProvisionsFreeUser()
     {
-        using var client = _factory.CreateClient();
         var email = ApiTestHelpers.UniqueEmail("huzaifa");
+        var userId = Guid.NewGuid();
+        var token = ApiTestHelpers.CreateTestToken(userId, $"  {email.ToUpperInvariant()}  ");
 
-        var response = await client.PostAsJsonAsync("/api/auth/register", new
-        {
-            email = $"  {email.ToUpperInvariant()}  ",
-            password = "Password123!"
-        });
+        using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
+        var response = await client.GetAsync("/api/auth/me");
 
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await ApiTestHelpers.ReadJsonAsync(response);
+        Assert.Equal(userId, body.GetProperty("id").GetGuid());
+        Assert.Equal(email, body.GetProperty("email").GetString());
+        Assert.Equal("Free", body.GetProperty("plan").GetString());
+        Assert.True(body.GetProperty("createdAt").GetDateTimeOffset() <= DateTimeOffset.UtcNow.AddSeconds(5));
 
-        var token = body.GetProperty("token").GetString();
-        Assert.False(string.IsNullOrWhiteSpace(token));
-        Assert.Equal(email, body.GetProperty("user").GetProperty("email").GetString());
-        Assert.Equal("Free", body.GetProperty("user").GetProperty("plan").GetString());
-        Assert.True(body.TryGetProperty("expiresAt", out var expiresAt));
-        Assert.True(expiresAt.GetDateTimeOffset() > DateTimeOffset.UtcNow);
-
-        // JWT carries the expected claims.
-        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(token);
-        Assert.Equal(body.GetProperty("user").GetProperty("id").GetString(), jwt.Claims.First(c => c.Type == "sub").Value);
-        Assert.Equal(email, jwt.Claims.First(c => c.Type == "email").Value);
-        Assert.Equal("Free", jwt.Claims.First(c => c.Type == "plan").Value);
-
-        // Password is stored hashed, never in plain text.
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PulseGuardDbContext>();
-        var saved = await db.Users.SingleAsync(u => u.Email == email);
-        Assert.NotEqual("Password123!", saved.PasswordHash);
-        Assert.DoesNotContain("Password123!", saved.PasswordHash);
-        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
-        Assert.NotEqual(PasswordVerificationResult.Failed,
-            hasher.VerifyHashedPassword(saved, saved.PasswordHash, "Password123!"));
+        var saved = await db.Users.SingleAsync(u => u.Id == userId);
+        Assert.Equal(email, saved.Email);
+        Assert.Equal(PulseGuard.Data.Entities.UserPlan.Free, saved.Plan);
 
-        // Token authenticates protected endpoints.
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var meResponse = await client.GetAsync("/api/auth/me");
-        Assert.Equal(HttpStatusCode.OK, meResponse.StatusCode);
-        var me = await ApiTestHelpers.ReadJsonAsync(meResponse);
-        Assert.Equal(email, me.GetProperty("email").GetString());
-        Assert.Equal("Free", me.GetProperty("plan").GetString());
-        Assert.Equal(saved.Id, me.GetProperty("id").GetGuid());
+        // Calling /me again reuses the same local profile row.
+        var second = await ApiTestHelpers.ReadJsonAsync(await client.GetAsync("/api/auth/me"));
+        Assert.Equal(userId, second.GetProperty("id").GetGuid());
+        Assert.Equal(1, await db.Users.CountAsync(u => u.Id == userId));
     }
 
     [Fact]
-    public async Task Register_DuplicateEmail_Returns409()
+    public async Task AuthenticatedRequest_WithoutProfile_IsProvisionedBeforeProtectedEndpoint()
     {
-        using var client = _factory.CreateClient();
-        var email = ApiTestHelpers.UniqueEmail("duplicate");
+        // A brand-new Supabase user calling monitors directly (without /api/auth/me first) still works.
+        var userId = Guid.NewGuid();
+        var email = ApiTestHelpers.UniqueEmail("direct-provision");
+        var token = ApiTestHelpers.CreateTestToken(userId, email);
+        using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
 
-        var first = await client.PostAsJsonAsync("/api/auth/register", new { email, password = "Password123!" });
-        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        var response = await client.GetAsync("/api/monitors");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var second = await client.PostAsJsonAsync("/api/auth/register", new { email = email.ToUpperInvariant(), password = "AnotherPass123!" });
-        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
-        var body = await ApiTestHelpers.ReadJsonAsync(second);
-        Assert.False(string.IsNullOrWhiteSpace(body.GetProperty("error").GetString()));
-    }
-
-    [Theory]
-    [InlineData("not-an-email", "Password123!")]
-    [InlineData("missing@", "Password123!")]
-    [InlineData("valid@example.com", "short")]
-    [InlineData("", "Password123!")]
-    public async Task Register_WithInvalidInput_Returns400(string email, string password)
-    {
-        using var client = _factory.CreateClient();
-        var response = await client.PostAsJsonAsync("/api/auth/register", new { email, password });
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var body = await ApiTestHelpers.ReadJsonAsync(response);
-        Assert.False(string.IsNullOrWhiteSpace(body.GetProperty("error").GetString()));
-    }
-
-    [Fact]
-    public async Task Login_WithCorrectCredentials_ReturnsToken_WrongCredentialsReturn401()
-    {
-        using var client = _factory.CreateClient();
-        var email = ApiTestHelpers.UniqueEmail("login");
-        await ApiTestHelpers.RegisterAsync(client, email, "Password123!");
-
-        var ok = await client.PostAsJsonAsync("/api/auth/login", new { email = email.ToUpperInvariant(), password = "Password123!" });
-        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
-        var okBody = await ApiTestHelpers.ReadJsonAsync(ok);
-        Assert.False(string.IsNullOrWhiteSpace(okBody.GetProperty("token").GetString()));
-        Assert.Equal(email, okBody.GetProperty("user").GetProperty("email").GetString());
-
-        var wrongPassword = await client.PostAsJsonAsync("/api/auth/login", new { email, password = "WrongPassword123!" });
-        Assert.Equal(HttpStatusCode.Unauthorized, wrongPassword.StatusCode);
-        var wrongBody = await ApiTestHelpers.ReadJsonAsync(wrongPassword);
-        Assert.Equal("Invalid email or password.", wrongBody.GetProperty("error").GetString());
-
-        var unknownEmail = await client.PostAsJsonAsync("/api/auth/login", new { email = "nobody@example.com", password = "Password123!" });
-        Assert.Equal(HttpStatusCode.Unauthorized, unknownEmail.StatusCode);
-
-        var missingPassword = await client.PostAsJsonAsync("/api/auth/login", new { email });
-        Assert.Equal(HttpStatusCode.BadRequest, missingPassword.StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PulseGuardDbContext>();
+        Assert.True(await db.Users.AnyAsync(u => u.Id == userId && u.Email == email));
     }
 
     [Fact]
@@ -133,6 +74,62 @@ public class AuthApiTests : IClassFixture<TestWebAppFactory>
 
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "not-a-real-token");
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/monitors")).StatusCode);
+    }
+
+    [Fact]
+    public async Task InvalidSupabaseTokens_Return401()
+    {
+        var userId = Guid.NewGuid();
+        var email = ApiTestHelpers.UniqueEmail("invalid-token");
+        var now = DateTimeOffset.UtcNow;
+
+        var invalidTokens = new Dictionary<string, string>
+        {
+            ["expired"] = ApiTestHelpers.CreateTestToken(userId, email, expiresAt: now.AddMinutes(-10)),
+            ["wrong-issuer"] = ApiTestHelpers.CreateTestToken(userId, email, issuer: "https://other.supabase.co/auth/v1"),
+            ["wrong-audience"] = ApiTestHelpers.CreateTestToken(userId, email, audience: "anon"),
+            ["wrong-secret"] = ApiTestHelpers.CreateTestToken(userId, email, jwtSecret: "a-different-secret-key-0123456789-abcdef"),
+            ["missing-sub"] = ApiTestHelpers.CreateTestToken(userId, email, includeSub: false),
+            ["non-guid-sub"] = ApiTestHelpers.CreateTestToken(Guid.NewGuid(), email, subject: "not-a-guid"),
+            ["missing-email"] = ApiTestHelpers.CreateTestToken(userId, email: null),
+            ["anon-role"] = ApiTestHelpers.CreateTestToken(userId, email, role: "anon"),
+            ["service-role"] = ApiTestHelpers.CreateTestToken(userId, email, role: "service_role")
+        };
+
+        foreach (var (name, token) in invalidTokens)
+        {
+            using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
+            var response = await client.GetAsync("/api/monitors");
+            Assert.True(
+                response.StatusCode == HttpStatusCode.Unauthorized,
+                $"Expected 401 for token '{name}', got {(int)response.StatusCode}.");
+            var content = await response.Content.ReadAsStringAsync();
+            if (!string.IsNullOrWhiteSpace(content))
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(content);
+                Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("error").GetString()));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task LocalRegisterAndLoginEndpoints_AreRemoved()
+    {
+        using var client = _factory.CreateClient();
+
+        var register = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            email = ApiTestHelpers.UniqueEmail("removed-register"),
+            password = "Password123!"
+        });
+        var login = await client.PostAsJsonAsync("/api/auth/login", new
+        {
+            email = ApiTestHelpers.UniqueEmail("removed-login"),
+            password = "Password123!"
+        });
+
+        Assert.Equal(HttpStatusCode.NotFound, register.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, login.StatusCode);
     }
 
     [Fact]

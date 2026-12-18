@@ -16,10 +16,10 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
         _factory.EnsureDatabaseCreated();
     }
 
-    private async Task<(Guid UserId, string Email)> RegisterAsync(string prefix)
+    private async Task<(Guid UserId, string Email)> CreateUserAsync(string prefix)
     {
         var email = ApiTestHelpers.UniqueEmail(prefix);
-        var (_, userId) = await ApiTestHelpers.RegisterAsync(_factory.CreateClient(), email);
+        var (_, userId) = await ApiTestHelpers.CreateUserAsync(_factory.CreateClient(), email);
         return (userId, email);
     }
 
@@ -74,7 +74,7 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
     [Fact]
     public async Task DeliverIncidentAlert_OpenThenClose_SendsOnceToEachChannel()
     {
-        var (userId, email) = await RegisterAsync("deliver-once");
+        var (userId, email) = await CreateUserAsync("deliver-once");
         var discord = DiscordUrl("onceDiscord" + Guid.NewGuid().ToString("N"));
         var slack = SlackUrl("onceSlack" + Guid.NewGuid().ToString("N"));
         await SaveSettingsAsync(userId, true, discord, slack);
@@ -115,7 +115,7 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
     [Fact]
     public async Task DeliverIncidentAlert_FailingChannels_DoNotStopOthersOrThrow()
     {
-        var (userId, email) = await RegisterAsync("deliver-failure");
+        var (userId, email) = await CreateUserAsync("deliver-failure");
         var discord = DiscordUrl("failDiscord" + Guid.NewGuid().ToString("N"));
         var slack = SlackUrl("stillWorksSlack" + Guid.NewGuid().ToString("N"));
         await SaveSettingsAsync(userId, true, discord, slack);
@@ -147,7 +147,7 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
     [Fact]
     public async Task DeliverIncidentAlert_SkipsDisabledChannels()
     {
-        var (userId, email) = await RegisterAsync("deliver-disabled");
+        var (userId, email) = await CreateUserAsync("deliver-disabled");
         var slack = SlackUrl("disabledSlack" + Guid.NewGuid().ToString("N"));
         await SaveSettingsAsync(userId, emailEnabled: false, discord: null, slack: slack);
 
@@ -165,7 +165,7 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
     [Fact]
     public async Task DeliverIncidentAlert_IgnoresInvalidStoredWebhookUrls()
     {
-        var (userId, email) = await RegisterAsync("deliver-invalid");
+        var (userId, email) = await CreateUserAsync("deliver-invalid");
         var evilDiscord = "https://discord.com.evil.com/api/webhooks/123/abcdefgh";
         var evilSlack = "https://hooks.slack.com.evil.com/services/T1/B2/XXXXXXXX";
         await SaveSettingsAsync(userId, emailEnabled: false, discord: evilDiscord, slack: evilSlack);
@@ -185,7 +185,7 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
     [Fact]
     public async Task SendTest_IgnoresInvalidStoredWebhookUrls_AndReportsPerChannelFailures()
     {
-        var (userId, _) = await RegisterAsync("deliver-test-invalid");
+        var (userId, _) = await CreateUserAsync("deliver-test-invalid");
         await SaveSettingsAsync(
             userId,
             emailEnabled: false,
@@ -206,7 +206,7 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
     [Fact]
     public async Task AlertQueue_BackgroundDispatcherDeliversWithoutBlockingCaller()
     {
-        var (userId, email) = await RegisterAsync("deliver-queued");
+        var (userId, email) = await CreateUserAsync("deliver-queued");
         var discord = DiscordUrl("queuedDiscord" + Guid.NewGuid().ToString("N"));
         await SaveSettingsAsync(userId, emailEnabled: true, discord: discord, slack: null);
 

@@ -6,7 +6,7 @@ following the Stitch exports and `pulseguard_design_system.md` in `../docs/desig
 ## Setup
 
 ```powershell
-Copy-Item .env.example .env    # optional — VITE_API_URL defaults to http://localhost:5080
+Copy-Item .env.example .env    # optional - VITE_API_URL defaults to http://localhost:5080; add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY for Supabase sign-in
 npm install
 npm run dev                    # http://localhost:5173
 ```
@@ -23,6 +23,8 @@ npm run dev                    # http://localhost:5173
 | Variable | Default | Purpose |
 |---|---|---|
 | `VITE_API_URL` | `http://localhost:5080` | Base URL of the C# backend (trailing slash stripped) |
+| `VITE_SUPABASE_URL` | — | Supabase project URL (required for sign-in) |
+| `VITE_SUPABASE_ANON_KEY` / `VITE_SUPABASE_PUBLISHABLE_KEY` | — | Supabase anon or publishable key (required for sign-in) |
 
 The backend must allow the frontend origin via CORS: `Cors:AllowedOrigins` in
 `backend-csharp/appsettings.json` defaults to `http://localhost:5173` and `http://localhost:4173`
@@ -31,9 +33,9 @@ The backend must allow the frontend origin via CORS: `Cors:AllowedOrigins` in
 ## Pages and behaviour
 
 - **`/register`** — create an account (email, password 8–128 chars, confirm password); signs in
-  automatically and lands on the dashboard.
-- **`/login`** — email + password; after sign-in returns to the protected page you came from.
-  Shows inline field errors and friendly server errors (e.g. "Invalid email or password.").
+  through Supabase Auth when email confirmation is disabled, otherwise shows a confirmation notice.
+- **`/login`** — email + password; signs in via Supabase Auth. After sign-in returns to the
+  protected page you came from. Shows inline field errors and friendly errors from Supabase.
 - **`/` (dashboard)** — overview metrics (status counts, 24h uptime, average response), status
   filter tabs with live counts, search by name/URL/host, monitor rows with 6px status dot, 30
   uptime bars, uptime %, kebab menu (Edit / Delete), Add Monitor modal. Loading skeleton, empty
@@ -52,14 +54,14 @@ The backend must allow the frontend origin via CORS: `Cors:AllowedOrigins` in
 
 Other behaviour:
 
-- **Auth:** JWT + user cached in `localStorage` (`pulseguard.token`, `pulseguard.user`). A saved
-  token is validated with `GET /api/auth/me` on startup; a `401` from any call signs the user out
-  and returns to `/login`.
+- **Auth:** Supabase Auth (email/password). Sessions are stored by `supabase-js`
+  (`src/lib/supabase.ts`). A saved Supabase session is validated with `GET /api/auth/me` on
+  startup; a `401` from any call signs the user out and returns to `/login`.
 - **Theme:** dark (default, canvas `#09090B`) and light (`#FFFFFF`), saved in
   `pulseguard.theme` and applied before first paint (no flash). Toggle in the sidebar, mobile top
   bar and auth pages.
 - **Real-time updates:** `src/lib/realtime.ts` connects to SignalR at
-  `${VITE_API_URL}/hubs/monitors` with the saved JWT (`accessTokenFactory`, `withCredentials: false`
+  `${VITE_API_URL}/hubs/monitors` with the current Supabase access token (`accessTokenFactory`, `withCredentials: false`
   because auth is a bearer token, not cookies). `monitorChecked` events apply status/latency
   optimistically on the dashboard and detail page, followed by a debounced silent REST reload of
   the rollup/detail endpoint. Jittered exponential auto-reconnect (6 attempts, then a fresh manual
@@ -95,12 +97,13 @@ frontend/
   src/
     main.tsx, App.tsx        providers + routes + protected/public route guards
     index.css                Tailwind layers + light/dark CSS variables
-    types.ts                 API types (auth, monitors, alerts, realtime event)
+    types.ts                 API types (monitors, alerts, realtime event)
     lib/
-      api.ts                 fetch wrapper, env base URL, token storage, error mapping, alerts API
+      api.ts                 fetch wrapper, env base URL, token retrieval, error mapping, alerts API
+      supabase.ts            Supabase client (sign-in) + access token retrieval
       realtime.ts            SignalR hook (auto-reconnect, resync, visibility/online restart)
       webhookValidation.ts   Discord/Slack official webhook URL validation (mirrors backend)
-      auth.tsx               AuthProvider (register/login/logout/me)
+      auth.tsx               AuthProvider (Supabase sign-in/sign-out, profile sync)
       theme.tsx              ThemeProvider (dark/light, persisted)
       format.ts              latency/uptime/duration/UTC date formatting, cert summary
     components/
@@ -123,6 +126,6 @@ frontend/
   dashboard empty/populated/filter/search states, add/edit/delete monitor, monitor detail (chart,
   tooltip, logs, incidents, 404), theme persistence, mobile navigation drawer, error banner + retry,
   `/alerts` validation/save/test results, live-status header labels, `Last latency` column.
-- Not yet exercised against a live PostgreSQL backend or real SignalR hub/SMTP/webhooks on this
-  machine (Docker unavailable); backend endpoints/hub/alerts are covered by
+- Not yet exercised against a live Supabase project (database, Auth sign-in, real SignalR hub,
+  SMTP or webhooks) on this machine; backend endpoints/hub/alerts are covered by
   `dotnet test backend-csharp`.

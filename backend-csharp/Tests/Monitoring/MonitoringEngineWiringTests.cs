@@ -18,7 +18,7 @@ public class MonitoringEngineWiringTests : IClassFixture<TestWebAppFactory>
     [Fact]
     public async Task MonitorCreateUpdateDelete_NotifiesMonitoringEngine()
     {
-        var (token, _) = await ApiTestHelpers.RegisterAsync(
+        var (token, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("engine-wiring"));
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
         var engine = _factory.Services.GetRequiredService<MonitoringEngine>();

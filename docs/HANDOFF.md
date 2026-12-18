@@ -2,6 +2,72 @@
 
 > Update this file at the end of every task. Newest entry on top.
 
+## Supabase DB + Auth (requirement change) ✅
+
+**Branch:** `main` (user directed direct commit to `main`)
+
+### What was done
+
+- **Database moved to Supabase PostgreSQL.** EF Core + Npgsql kept (one connection string). `.env.example`
+  now shows the Supabase direct/session connection string (`SSL Mode=Require`) and `Supabase__Url`.
+- **Auth moved to Supabase Auth (email/password on the frontend).** Backend no longer creates or
+  verifies passwords:
+  - Removed: `AuthService`, `JwtTokenService`, `JwtOptions`, `RegisterRequest`, `LoginRequest`,
+    `AuthResponse`, `POST /api/auth/register`, `POST /api/auth/login`, and the
+    `Users.PasswordHash` column.
+  - Added: `SupabaseOptions` (`Supabase:Url`, optional `Supabase:JwtSecret`, audience
+    `authenticated`), `SupabaseJwksConfigurationManager` (JWKS at `<url>/auth/v1/.well-known/jwks.json`,
+    cached 10 minutes, refresh on demand), `UserService` (JIT provisioning of the local `Users` row
+    from the Supabase `sub` claim; email updates propagate), and
+    `SupabaseUserProvisioningMiddleware` (rejects tokens without a valid `sub` GUID,
+    email claim and `role = "authenticated"`).
+  - Tokens are verified as Supabase access tokens: issuer `<supabase-url>/auth/v1`, audience
+    `authenticated`. Asymmetric signing keys (ES256/RS256) are the default; a legacy HS256 secret
+    can be set via `Supabase__JwtSecret`.
+  - Migration `SwitchToSupabaseAuth` drops `Users.PasswordHash` and the local `IX_Users_Email` unique
+    index (Supabase Auth owns email uniqueness).
+- **Frontend auth** now uses `@supabase/supabase-js`:
+  - New `src/lib/supabase.ts` (client from `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` /
+    publishable key; `getAccessToken()`).
+  - `src/lib/api.ts` takes the access token from Supabase session instead of localStorage.
+  - `src/lib/auth.tsx` signs in/out via Supabase (`signInWithPassword`, `signUp`); `register`
+    returns `{ requiresEmailConfirmation }` when Supabase requires email confirmation; profile is
+    synced via `GET /api/auth/me`.
+  - Login/Register pages keep their UI; Supabase error messages are mapped to friendly errors.
+  - `realtime.ts` gets the token via `getAccessToken()`.
+- **Tests:** `TestWebAppFactory` sets `Supabase__Url` + legacy `Supabase__JwtSecret`; helpers mint
+  Supabase-style HS256 tokens and call `/api/auth/me` to provision users. `AuthApiTests` rewritten
+  (valid token provisions Free user; invalid/expired/wrong-issuer/wrong-audience/wrong-secret/missing
+  sub/anon role tokens → 401; local register/login removed). New `JwksAuthTests` verify the real JWKS
+  path with an ES256-signed token and reject a token signed by a different key.
+- **Docs/env:** `CLAUDE.md`, `README.md`, `docs/API.md`, `docs/architecture.md`, `.env.example`,
+  `frontend/.env.example` updated (Supabase vars instead of `Jwt__*`).
+
+### Verification
+
+```powershell
+$env:PATH = "C:\Users\ST\.dotnet10;" + $env:PATH
+dotnet test backend-csharp      # → 217 passed, 0 failed
+cd frontend
+npm run build                   # tsc --noEmit && vite build passed
+```
+
+### Notes for the next person
+
+- Migrations must use the Supabase **direct/session** connection string (not the transaction
+  pooler). Apply with `dotnet ef database update --project backend-csharp` after setting
+  `ConnectionStrings__Default` and `Supabase__Url` in `.env`.
+- Local (pre-Supabase) accounts are not migrated; the migration drops `PasswordHash`. New users are
+  provisioned on their first authenticated request.
+- Do not set `Supabase__JwtSecret` if the project uses asymmetric signing keys; leaving it blank
+  makes the API fetch `<url>/auth/v1/.well-known/jwks.json` (cached 10 minutes).
+- Frontend needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (or publishable key) in
+  `frontend/.env`.
+- SignalR still connects with the Supabase access token as `?access_token=...` for
+  `/hubs/monitors`.
+
+---
+
 ## Task 5 — SignalR live updates + incident alerts ✅ (Huzaifa)
 
 **Branch:** `main` (user asked to commit/push directly to `main` instead of creating `task-5-live-alerts`)

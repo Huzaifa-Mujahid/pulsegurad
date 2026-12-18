@@ -20,6 +20,7 @@ export function RegisterPage() {
   const [confirm, setConfirm] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string | null>(null);
+  const [confirmationNotice, setConfirmationNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -41,7 +42,12 @@ export function RegisterPage() {
 
     setSubmitting(true);
     try {
-      await register(trimmedEmail, password);
+      const outcome = await register(trimmedEmail, password);
+      if (outcome.requiresEmailConfirmation) {
+        setConfirmationNotice('Check your email to confirm your account, then sign in.');
+        setSubmitting(false);
+        return;
+      }
       navigate('/', { replace: true });
     } catch (caught) {
       setError(getErrorMessage(caught));
@@ -64,6 +70,11 @@ export function RegisterPage() {
     >
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         {error && <ErrorBanner message={error} />}
+        {confirmationNotice && (
+          <p role="status" className="border border-hairline px-3 py-2 font-body text-body-sm text-subtle">
+            {confirmationNotice}
+          </p>
+        )}
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="register-email" className="font-label text-label-md text-ink">

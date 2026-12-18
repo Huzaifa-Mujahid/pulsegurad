@@ -17,10 +17,10 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
         _factory.EnsureDatabaseCreated();
     }
 
-    private async Task<(HttpClient Client, string Email, Guid UserId)> RegisterAsync(string prefix)
+    private async Task<(HttpClient Client, string Email, Guid UserId)> CreateUserAsync(string prefix)
     {
         var email = ApiTestHelpers.UniqueEmail(prefix);
-        var (token, userId) = await ApiTestHelpers.RegisterAsync(_factory.CreateClient(), email);
+        var (token, userId) = await ApiTestHelpers.CreateUserAsync(_factory.CreateClient(), email);
         return (ApiTestHelpers.CreateAuthedClient(_factory, token), email, userId);
     }
 
@@ -33,7 +33,7 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
     [Fact]
     public async Task GetSettings_ReturnsDefaultsForNewUser()
     {
-        var (client, email, _) = await RegisterAsync("alert-defaults");
+        var (client, email, _) = await CreateUserAsync("alert-defaults");
 
         var response = await client.GetAsync("/api/alerts/settings");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -50,8 +50,8 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
     [Fact]
     public async Task UpdateSettings_TrimsOfficialUrls_PersistsAndIsolatesUsers()
     {
-        var (clientA, _, userIdA) = await RegisterAsync("alert-save-a");
-        var (clientB, _, _) = await RegisterAsync("alert-save-b");
+        var (clientA, _, userIdA) = await CreateUserAsync("alert-save-a");
+        var (clientB, _, _) = await CreateUserAsync("alert-save-b");
         var discord = DiscordUrl("abcdefghijklmnop");
         var slack = SlackUrl("XXXXXXXXXXXXXXXXXXXXXXXX");
 
@@ -118,7 +118,7 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
     [InlineData(null, "https://discord.com/api/webhooks/123/abcdefgh")]
     public async Task UpdateSettings_RejectsNonOfficialWebhookUrls(string? discord, string? slack)
     {
-        var (client, _, _) = await RegisterAsync("alert-invalid");
+        var (client, _, _) = await CreateUserAsync("alert-invalid");
 
         var response = await client.PutAsJsonAsync("/api/alerts/settings", new
         {
@@ -142,7 +142,7 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
     [Fact]
     public async Task UpdateSettings_RejectsTooLongWebhookUrl()
     {
-        var (client, _, _) = await RegisterAsync("alert-long");
+        var (client, _, _) = await CreateUserAsync("alert-long");
         var response = await client.PutAsJsonAsync("/api/alerts/settings", new
         {
             emailEnabled = false,
@@ -178,7 +178,7 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
     [Fact]
     public async Task TestAlert_WithNoChannelsConfigured_Returns400()
     {
-        var (client, _, _) = await RegisterAsync("alert-nochannels");
+        var (client, _, _) = await CreateUserAsync("alert-nochannels");
 
         var response = await client.PostAsync("/api/alerts/test", null);
 
@@ -190,7 +190,7 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
     [Fact]
     public async Task TestAlert_SendsOncePerConfiguredChannel_AndReturnsPerChannelResults()
     {
-        var (client, email, _) = await RegisterAsync("alert-test-all");
+        var (client, email, _) = await CreateUserAsync("alert-test-all");
         var discord = DiscordUrl("e2eDiscordToken_" + Guid.NewGuid().ToString("N"));
         var slack = SlackUrl("e2eSlackToken" + Guid.NewGuid().ToString("N"));
 
@@ -238,7 +238,7 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
     [Fact]
     public async Task TestAlert_OneFailingChannel_DoesNotStopOthers()
     {
-        var (client, email, _) = await RegisterAsync("alert-test-partial");
+        var (client, email, _) = await CreateUserAsync("alert-test-partial");
         var discord = DiscordUrl("failDiscordToken" + Guid.NewGuid().ToString("N"));
         var slack = SlackUrl("okSlackToken" + Guid.NewGuid().ToString("N"));
 
@@ -280,7 +280,7 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
     [Fact]
     public async Task TestAlert_EmailEnabledWithoutServerSmtp_ReportsChannelFailure()
     {
-        var (client, _, _) = await RegisterAsync("alert-test-smtp-missing");
+        var (client, _, _) = await CreateUserAsync("alert-test-smtp-missing");
         var save = await client.PutAsJsonAsync("/api/alerts/settings", new
         {
             emailEnabled = true,

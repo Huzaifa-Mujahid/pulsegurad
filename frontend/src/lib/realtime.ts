@@ -8,7 +8,8 @@ import {
   type RetryContext,
 } from '@microsoft/signalr';
 import type { MonitorCheckedEvent } from '../types';
-import { API_BASE_URL, getStoredToken } from './api';
+import { API_BASE_URL } from './api';
+import { getAccessToken } from './supabase';
 
 export type RealtimeStatus = 'connecting' | 'live' | 'reconnecting';
 
@@ -70,7 +71,7 @@ export function useMonitorRealtime(
     const createConnection = (): HubConnection => {
       const conn = new HubConnectionBuilder()
         .withUrl(MONITOR_HUB_URL, {
-          accessTokenFactory: () => getStoredToken() ?? '',
+          accessTokenFactory: async () => (await getAccessToken()) ?? '',
           // Auth is a bearer token, not cookies; avoids requiring credentialed CORS on the API.
           withCredentials: false,
         })

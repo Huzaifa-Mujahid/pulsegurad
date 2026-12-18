@@ -17,7 +17,7 @@ public class MonitorsApiTests : IClassFixture<TestWebAppFactory>
     [Fact]
     public async Task Crud_OnOwnMonitors_WorksEndToEnd()
     {
-        var (token, _) = await ApiTestHelpers.RegisterAsync(
+        var (token, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("crud"));
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
 
@@ -83,9 +83,9 @@ public class MonitorsApiTests : IClassFixture<TestWebAppFactory>
     [Fact]
     public async Task Monitors_AreIsolatedPerUser_OtherUsersGet404()
     {
-        var (tokenA, _) = await ApiTestHelpers.RegisterAsync(
+        var (tokenA, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("owner"));
-        var (tokenB, _) = await ApiTestHelpers.RegisterAsync(
+        var (tokenB, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("intruder"));
 
         using var clientA = ApiTestHelpers.CreateAuthedClient(_factory, tokenA);
@@ -129,7 +129,7 @@ public class MonitorsApiTests : IClassFixture<TestWebAppFactory>
     [Fact]
     public async Task Create_WithDefaults_UsesPendingStatusAnd300SecondInterval()
     {
-        var (token, _) = await ApiTestHelpers.RegisterAsync(
+        var (token, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("defaults"));
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
 
@@ -157,7 +157,7 @@ public class MonitorsApiTests : IClassFixture<TestWebAppFactory>
     [InlineData("Site", "https://example.com", 86401)]
     public async Task Create_WithInvalidInput_Returns400(string name, string url, int intervalSeconds)
     {
-        var (token, _) = await ApiTestHelpers.RegisterAsync(
+        var (token, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("invalid"));
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
 
@@ -171,7 +171,7 @@ public class MonitorsApiTests : IClassFixture<TestWebAppFactory>
     [Fact]
     public async Task UpdateOrDelete_MissingMonitor_Returns404()
     {
-        var (token, _) = await ApiTestHelpers.RegisterAsync(
+        var (token, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("missing"));
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
         var randomId = Guid.NewGuid();

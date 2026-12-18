@@ -3,13 +3,11 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using PulseGuard.Data;
-using PulseGuard.Data.Entities;
 using PulseGuard.Hubs;
 using PulseGuard.Monitoring;
 using PulseGuard.Services;
@@ -34,6 +32,8 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
     };
 });
 
+// Database: Supabase PostgreSQL via Npgsql (set ConnectionStrings__Default to the Supabase
+// direct/session connection string; migrations run with `dotnet ef database update`).
 builder.Services.AddDbContext<PulseGuardDbContext>((serviceProvider, options) =>
 {
     var connectionString = serviceProvider.GetRequiredService<IConfiguration>().GetConnectionString("Default");
@@ -46,13 +46,17 @@ builder.Services.AddDbContext<PulseGuardDbContext>((serviceProvider, options) =>
     options.UseNpgsql(connectionString);
 });
 
-builder.Services.AddOptions<JwtOptions>()
+// Auth: Supabase Auth (email/password on the frontend). The API verifies Supabase-issued access
+// tokens (asymmetric JWKS by default, legacy HS256 secret when Supabase__JwtSecret is set).
+builder.Services.AddOptions<SupabaseOptions>()
     .Configure<IConfiguration>((options, configuration) =>
-        configuration.GetSection(JwtOptions.SectionName).Bind(options));
-
-builder.Services.AddSingleton<JwtTokenService>();
-builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
-builder.Services.AddScoped<AuthService>();
+        configuration.GetSection(SupabaseOptions.SectionName).Bind(options));
+builder.Services.AddHttpClient(SupabaseJwksConfigurationManager.HttpClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+builder.Services.AddSingleton<SupabaseJwksConfigurationManager>();
+builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<MonitorService>();
 builder.Services.AddScoped<MonitorInsightsService>();
 builder.Services.AddScoped<AlertSettingsService>();
@@ -105,25 +109,40 @@ builder.Services
     .AddJwtBearer();
 
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-    .Configure<IOptions<JwtOptions>>((options, jwtOptionsAccessor) =>
+    .Configure<IOptions<SupabaseOptions>, SupabaseJwksConfigurationManager>((options, supabaseOptionsAccessor, jwksManager) =>
     {
-        var jwtOptions = jwtOptionsAccessor.Value;
+        var supabase = supabaseOptionsAccessor.Value;
         options.MapInboundClaims = false;
-        options.TokenValidationParameters = new TokenValidationParameters
+
+        var validation = new TokenValidationParameters
         {
             ValidateIssuer = true,
-            ValidIssuer = jwtOptions.Issuer,
+            ValidIssuer = supabase.Issuer,
             ValidateAudience = true,
-            ValidAudience = jwtOptions.Audience,
+            ValidAudience = supabase.Audience,
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.Secret)),
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30),
             NameClaimType = JwtRegisteredClaimNames.Sub
         };
 
+        if (supabase.UsesJwks)
+        {
+            options.ConfigurationManager = jwksManager;
+            options.RefreshOnIssuerKeyNotFound = true;
+            validation.ValidAlgorithms = ["ES256", "RS256"];
+        }
+        else
+        {
+            validation.IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(supabase.JwtSecret.Trim()));
+            validation.ValidAlgorithms = [SecurityAlgorithms.HmacSha256];
+        }
+
+        options.TokenValidationParameters = validation;
+
         // Browsers cannot set an Authorization header on WebSockets, so the SignalR client
-        // supplies its JWT as ?access_token=... only for the hub path. REST keeps the header.
+        // supplies its token as ?access_token=... only for the hub path. REST keeps the header.
         options.Events = new JwtBearerEvents
         {
             OnMessageReceived = context =>
@@ -144,21 +163,32 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
-// Fail fast on missing/invalid secrets — checked after Build so tests/other config sources apply.
-var jwtOptions = app.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
-if (string.IsNullOrWhiteSpace(jwtOptions.Secret) || Encoding.UTF8.GetByteCount(jwtOptions.Secret) < 32)
+// Fail fast on missing/invalid config — checked after Build so tests/other config sources apply.
+var supabaseOptions = app.Services.GetRequiredService<IOptions<SupabaseOptions>>().Value;
+var supabaseUrl = supabaseOptions.NormalizedUrl;
+if (string.IsNullOrWhiteSpace(supabaseUrl)
+    || !Uri.TryCreate(supabaseUrl, UriKind.Absolute, out var parsedSupabaseUrl)
+    || (parsedSupabaseUrl.Scheme != Uri.UriSchemeHttps && parsedSupabaseUrl.Scheme != Uri.UriSchemeHttp)
+    || string.IsNullOrWhiteSpace(parsedSupabaseUrl.Host))
 {
     throw new InvalidOperationException(
-        "Jwt:Secret is missing or shorter than 32 bytes. Set the Jwt__Secret environment variable (see .env.example).");
+        "Supabase:Url is missing or invalid. Set Supabase__Url to your project URL (e.g. https://your-project.supabase.co).");
 }
 
-if (string.IsNullOrWhiteSpace(jwtOptions.Issuer) || string.IsNullOrWhiteSpace(jwtOptions.Audience))
+if (string.IsNullOrWhiteSpace(supabaseOptions.Audience))
 {
-    throw new InvalidOperationException("Jwt:Issuer and Jwt:Audience must be configured (Jwt__Issuer, Jwt__Audience).");
+    throw new InvalidOperationException("Supabase:Audience must be configured (Supabase__Audience, default 'authenticated').");
+}
+
+if (!supabaseOptions.UsesJwks && Encoding.UTF8.GetByteCount(supabaseOptions.JwtSecret.Trim()) < 32)
+{
+    throw new InvalidOperationException(
+        "Supabase:JwtSecret must be at least 32 bytes when set. Leave it empty to use the project's JWKS endpoint.");
 }
 
 app.UseCors("Frontend");
 app.UseAuthentication();
+app.UseMiddleware<SupabaseUserProvisioningMiddleware>();
 app.UseAuthorization();
 
 app.MapGet("/api/health", () => Results.Ok(new

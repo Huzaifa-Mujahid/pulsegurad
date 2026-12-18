@@ -10,9 +10,10 @@ This document describes the target design. Keep it updated when the code changes
 flowchart LR
     U[User browser] -->|HTTPS| FE[React frontend]
     V[Status page visitor] -->|HTTPS| FE
+    FE -->|Supabase Auth| SA[Supabase Auth]
     FE -->|REST /api| API[C# .NET API]
     FE <-->|SignalR WebSocket| API
-    API --> DB[(PostgreSQL)]
+    API --> DB[(Supabase PostgreSQL)]
     API --> ENG[Monitoring engine - BackgroundService]
     ENG --> DB
     ENG -->|HTTP, DNS, ICMP, TLS| T[Monitored websites]
@@ -24,9 +25,9 @@ flowchart LR
 | Part | Folder | Technology | Responsibility |
 |---|---|---|---|
 | Frontend | `/frontend` | React, Vite, TypeScript, Tailwind | Dashboard, forms, charts, public status page |
-| Backend | `/backend-csharp` | .NET 10 Web API, EF Core, SignalR | Auth, CRUD, monitoring engine, alerts, plan limits |
+| Backend | `/backend-csharp` | .NET 10 Web API, EF Core, SignalR | CRUD, monitoring engine, alerts, plan limits |
 | ML service | `/ml-python` | FastAPI, Pandas, NumPy, scikit-learn, Matplotlib | Anomaly detection and PDF/PNG reports |
-| Database | Docker | PostgreSQL | Users, monitors, logs, incidents |
+| Database | Supabase | PostgreSQL | Users, monitors, logs, incidents |
 | Docs | `/docs` | Markdown | API, DSA, ML, deployment, viva notes |
 
 ## 2. Backend structure
@@ -48,7 +49,7 @@ Controllers stay thin and call services. Only the monitoring engine writes `Ping
 
 | Table | Main columns |
 |---|---|
-| Users | Id, Email, PasswordHash, Plan (Free or Pro), CreatedAt |
+| Users | Id (= Supabase `sub`), Email, Plan (Free or Pro), CreatedAt |
 | Monitors | Id, UserId, Name, Url, IntervalSeconds, Status, IsPublic, Slug, CreatedAt |
 | PingLogs | Id, MonitorId, Timestamp, LatencyMs, StatusCode, Success, Error, DnsMs, IcmpReachable, CertificateExpiresAt |
 | Incidents | Id, MonitorId, StartedAt, EndedAt, Reason |
@@ -56,7 +57,9 @@ Controllers stay thin and call services. Only the monitoring engine writes `Ping
 
 `DnsMs`, `IcmpReachable` and `CertificateExpiresAt` are nullable extra signals added in Task 3
 (migration `AddPingCheckDetails`). Task 5 added `AlertSettings` (migration `AddAlertSettings`),
-one row per user with cascade delete from `Users`. `PingLogs` has an index on `(MonitorId, Timestamp)` and a 30-day
+one row per user with cascade delete from `Users`. Task 6 (Supabase migration) removed the local
+`Users.PasswordHash` column (and the local email uniqueness index): passwords live only in
+Supabase Auth. `PingLogs` has an index on `(MonitorId, Timestamp)` and a 30-day
 retention job, because a Pro user with 50 monitors checked every 30 seconds creates about 144,000
 rows per day.
 
@@ -97,7 +100,7 @@ n is the number of monitors and L is the length of the text. The shared structur
 
 SignalR groups connections by user. After each check the backend sends the status and latency of that monitor only to its owner. The frontend also handles reconnection and loads the latest values over REST when it connects.
 
-**Current state (Task 5):** `MonitorHub` at `/hubs/monitors` requires JWT auth (query `access_token` accepted only on the hub path) and puts every connection into its owner's group `user:{userId:D}`. `MonitoringEngine` publishes one `monitorChecked` event per check (`monitorId`, `status`, `success`, `latencyMs`, `statusCode`, `error`, `checkedAt`) through `IMonitorEventPublisher`; publish failures are swallowed and never affect checks. The React app (`frontend/src/lib/realtime.ts`) applies the event optimistically, debounces a silent reload of `/api/monitors/overview` or `/api/monitors/{id}/detail` to refresh rollups/charts, auto-reconnects with jittered backoff and resyncs on (re)connect, and falls back to the 15s visible-tab polling only while the hub is not live.
+**Current state (Task 5):** `MonitorHub` at `/hubs/monitors` requires a Supabase access token (query `access_token` accepted only on the hub path) and puts every connection into its owner's group `user:{userId:D}`. `MonitoringEngine` publishes one `monitorChecked` event per check (`monitorId`, `status`, `success`, `latencyMs`, `statusCode`, `error`, `checkedAt`) through `IMonitorEventPublisher`; publish failures are swallowed and never affect checks. The React app (`frontend/src/lib/realtime.ts`) applies the event optimistically, debounces a silent reload of `/api/monitors/overview` or `/api/monitors/{id}/detail` to refresh rollups/charts, auto-reconnects with jittered backoff and resyncs on (re)connect, and falls back to the 15s visible-tab polling only while the hub is not live.
 
 ## 7. Alerts
 
@@ -142,7 +145,9 @@ Limits are enforced in the backend, never only in the UI. Pro is assigned manual
 
 ## 11. Security
 
-- Passwords are hashed; JWT is validated on every protected endpoint and on SignalR.
+- Supabase Auth is the login (email/password on the frontend). The backend validates the Supabase
+  access token on every protected endpoint and on SignalR, then ensures the local `Users` profile
+  row exists for the `sub` claim (JIT provisioning, `Plan = Free`).
 - Every query is scoped to the logged-in user.
 - **SSRF protection:** only `http` and `https`; block loopback, private, link-local and cloud metadata addresses when connecting, including after redirects.
 - Rate limiting on login and registration; restricted CORS.

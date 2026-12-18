@@ -1,21 +1,25 @@
-# PulseGuard — Backend API (Tasks 1–5)
+# PulseGuard — Backend API (Tasks 1–5 + Supabase)
 
 > Every endpoint is under `/api`. JSON bodies use **camelCase**. All timestamps are **UTC**
 > (ISO-8601, e.g. `2026-12-16T10:15:30.1234567+00:00`).
 > Enums (`plan`, `status`) are serialized as **strings**. Task 3 added the monitoring engine;
 > Task 4 added the dashboard/detail read endpoints and CORS for the React frontend; Task 5 added
 > alert settings/test endpoints, incident alerts (Gmail SMTP, Discord, Slack) and the SignalR hub.
+> Supabase Auth replaced local register/login/password storage (see Auth below).
 
 ## Conventions
 
 - **Base URL (local):** `http://localhost:5080`
-- **Auth header:** `Authorization: Bearer <jwt>` on every protected endpoint.
-- **JWT claims:** `sub` (user id), `email`, `plan`, `jti`; signed with HS256; default lifetime 7 days.
+- **Auth header:** `Authorization: Bearer <supabase-access-token>` on every protected endpoint.
+- **Auth:** Supabase Auth (email/password on the frontend). The backend validates the Supabase access
+  token (issuer `<supabase-url>/auth/v1`, audience `authenticated`, role `authenticated`). Tokens
+  use the project's asymmetric JWT signing keys by default (JWKS at `<url>/auth/v1/.well-known/jwks.json`);
+  a legacy HS256 secret can be configured via `Supabase__JwtSecret`. No token is issued by this API.
 - **Error shape:**
   ```json
   { "error": "Human readable message." }
   ```
-- **Validation errors** return `400` with the same shape. Missing/invalid/expired JWT returns `401`.
+- **Validation errors** return `400` with the same shape. Missing/invalid/expired access token returns `401`.
 - **CORS:** the API allows the origins configured in `Cors:AllowedOrigins` (appsettings defaults:
   `http://localhost:5173` and `http://localhost:4173`; override with `Cors__AllowedOrigins__0`, etc.).
   Any method/header is allowed for those origins (needed for `Authorization` and JSON bodies), but
@@ -38,15 +42,6 @@
   "email": "huzaifa.offcial.dev@gmail.com",
   "plan": "Free",
   "createdAt": "2026-12-16T10:15:30.1234567+00:00"
-}
-```
-
-**AuthResponse**
-```json
-{
-  "token": "<jwt>",
-  "expiresAt": "2026-12-23T10:15:30.1234567+00:00",
-  "user": { "...": "UserResponse" }
 }
 ```
 
@@ -257,49 +252,30 @@ Public liveness probe. No auth.
 
 ## Auth
 
-### `POST /api/auth/register`
-Creates a new account with `plan = Free` and returns a JWT (auto sign-in).
-Email is trimmed and lowercased before saving. Password is hashed (PBKDF2 via ASP.NET Core Identity `PasswordHasher`).
+Authentication is handled by **Supabase Auth** on the frontend (email + password sign-in). This API does
+not create or verify passwords; it validates the Supabase access token and provisions the local
+`Users` profile row on the first authenticated request.
 
-**Request**
-```json
-{ "email": "huzaifa.offcial.dev@gmail.com", "password": "at-least-8-chars" }
-```
-Validation: valid email (max 320 chars), password 8–128 chars.
-
-| Status | Meaning |
-|---|---|
-| `201 Created` | `AuthResponse` |
-| `400 Bad Request` | Invalid email/password format or missing field |
-| `409 Conflict` | Email already registered (`{ "error": "An account with this email already exists." }`) |
-
-### `POST /api/auth/login`
-Verifies email + password and returns a fresh JWT.
-
-**Request**
-```json
-{ "email": "huzaifa.offcial.dev@gmail.com", "password": "at-least-8-chars" }
-```
-
-| Status | Meaning |
-|---|---|
-| `200 OK` | `AuthResponse` |
-| `400 Bad Request` | Missing field |
-| `401 Unauthorized` | `{ "error": "Invalid email or password." }` |
+- Registration/login happen in Supabase (project URL, anon/publishable key; enable
+  *Confirm email* in the Supabase dashboard for email confirmation).
+- Tokens carry `sub` (Supabase user id, a GUID), `email`, `role = "authenticated"`, plus `iss =
+  <supabase-url>/auth/v1` and `aud = "authenticated"`.
+- After validation, the local `Users` row is created (`Id = sub`, `Plan = Free`, `CreatedAt = now`)
+  if missing; a changed email on an existing user is updated.
 
 ### `GET /api/auth/me` 🔒
-Returns the logged-in user.
+Returns the profile of the authenticated Supabase user.
 
 | Status | Meaning |
 |---|---|
-| `200 OK` | `UserResponse` |
-| `401 Unauthorized` | Missing/invalid/expired token |
+| `200 OK` | `UserResponse` (the local profile, provisioned if needed) |
+| `401 Unauthorized` | Missing/invalid/expired Supabase token |
 
 ---
 
 ## Monitors 🔒
 
-All monitor endpoints require a valid JWT and are **scoped to the logged-in user**. A monitor owned by
+All monitor endpoints require a valid Supabase access token and are **scoped to the logged-in user**. A monitor owned by
 someone else is indistinguishable from a missing one (`404`), so ids from other users never leak.
 
 ### `GET /api/monitors`

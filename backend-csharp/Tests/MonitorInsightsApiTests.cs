@@ -40,7 +40,7 @@ public class MonitorInsightsApiTests : IClassFixture<TestWebAppFactory>
     [Fact]
     public async Task Overview_ComputesRollupCountsBucketsAndLastCheck()
     {
-        var (token, _) = await ApiTestHelpers.RegisterAsync(
+        var (token, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("overview"));
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
 
@@ -116,7 +116,7 @@ public class MonitorInsightsApiTests : IClassFixture<TestWebAppFactory>
     [Fact]
     public async Task Detail_ReturnsStatsSeriesRecentLogsAndIncidents()
     {
-        var (token, _) = await ApiTestHelpers.RegisterAsync(
+        var (token, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("detail"));
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
         var monitorId = await CreateMonitorAsync(client, "Zoverex API", "https://api.zoverex.com/health");
@@ -194,9 +194,9 @@ public class MonitorInsightsApiTests : IClassFixture<TestWebAppFactory>
     [Fact]
     public async Task Detail_ForOtherUsersMonitorOrMissing_Returns404()
     {
-        var (ownerToken, _) = await ApiTestHelpers.RegisterAsync(
+        var (ownerToken, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("detail-owner"));
-        var (intruderToken, _) = await ApiTestHelpers.RegisterAsync(
+        var (intruderToken, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("detail-intruder"));
         using var owner = ApiTestHelpers.CreateAuthedClient(_factory, ownerToken);
         using var intruder = ApiTestHelpers.CreateAuthedClient(_factory, intruderToken);
@@ -226,7 +226,7 @@ public class MonitorInsightsApiTests : IClassFixture<TestWebAppFactory>
     [Fact]
     public async Task Overview_ForNewUser_ReturnsEmptyRollup()
     {
-        var (token, _) = await ApiTestHelpers.RegisterAsync(
+        var (token, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("empty-overview"));
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
 
@@ -251,7 +251,7 @@ public class MonitorInsightsApiTests : IClassFixture<TestWebAppFactory>
     [InlineData("overview?hours=abc")]
     public async Task Overview_WithInvalidQuery_Returns400(string query)
     {
-        var (token, _) = await ApiTestHelpers.RegisterAsync(
+        var (token, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("bad-overview"));
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
 
@@ -272,7 +272,7 @@ public class MonitorInsightsApiTests : IClassFixture<TestWebAppFactory>
     [InlineData("incidentLimit=101")]
     public async Task Detail_WithInvalidQuery_Returns400(string query)
     {
-        var (token, _) = await ApiTestHelpers.RegisterAsync(
+        var (token, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("bad-detail"));
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
         var monitorId = await CreateMonitorAsync(client, "Bad query target");

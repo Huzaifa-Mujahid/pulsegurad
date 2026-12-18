@@ -32,7 +32,7 @@ public class PingLogRetentionTests : IDisposable
         using var db = CreateContext();
         var now = DateTimeOffset.UtcNow;
 
-        var user = new User { Email = $"retention-{Guid.NewGuid():N}@example.com", PasswordHash = "hash", Plan = UserPlan.Free };
+        var user = new User { Email = $"retention-{Guid.NewGuid():N}@example.com", Plan = UserPlan.Free };
         var monitor = new Monitor
         {
             UserId = user.Id,
@@ -66,7 +66,7 @@ public class PingLogRetentionTests : IDisposable
         using var db = CreateContext();
         var now = DateTimeOffset.UtcNow;
 
-        var user = new User { Email = $"retention-empty-{Guid.NewGuid():N}@example.com", PasswordHash = "hash", Plan = UserPlan.Free };
+        var user = new User { Email = $"retention-empty-{Guid.NewGuid():N}@example.com", Plan = UserPlan.Free };
         var monitor = new Monitor
         {
             UserId = user.Id,

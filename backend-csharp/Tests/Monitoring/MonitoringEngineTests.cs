@@ -88,7 +88,6 @@ public class MonitoringEngineTests : IAsyncLifetime
         var user = new User
         {
             Email = $"engine-{Guid.NewGuid():N}@example.com",
-            PasswordHash = "not-used-in-engine-tests",
             Plan = UserPlan.Free
         };
         var monitor = new Monitor
@@ -404,7 +403,7 @@ public class MonitoringEngineTests : IAsyncLifetime
 
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PulseGuardDbContext>();
-        var user = new User { Email = $"notify-{Guid.NewGuid():N}@example.com", PasswordHash = "hash", Plan = UserPlan.Free };
+        var user = new User { Email = $"notify-{Guid.NewGuid():N}@example.com", Plan = UserPlan.Free };
         var monitor = new Monitor
         {
             UserId = user.Id,

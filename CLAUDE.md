@@ -19,13 +19,16 @@ public status pages. The target architecture lives in `docs/architecture.md`.
 - **Backend:** C# / .NET 10 Web API, EF Core, PostgreSQL (Npgsql), SignalR.
 - **Frontend:** React + Vite + TypeScript + Tailwind CSS.
 - **ML service:** Python 3 + FastAPI, Pandas, NumPy, scikit-learn, Matplotlib.
-- **Database:** PostgreSQL (Docker Compose locally).
+- **Database:** Supabase PostgreSQL (hosted); EF Core with Npgsql.
 - **Database access:** EF Core only; every schema change is an EF Core migration under
   `backend-csharp/Migrations`.
+- Auth (email/password sign-in) uses Supabase Auth; access tokens are verified by the backend against
+  the Supabase JWKS (or optional legacy HS256 secret via `Supabase__JwtSecret`). Local register/login/
+  password storage was removed (migration drops the `Users.PasswordHash` column).
 
 ## Conventions
 
-- All REST routes live under `/api` (e.g. `/api/auth/login`, `/api/monitors`).
+- All REST routes live under `/api` (e.g. `/api/monitors`, `/api/alerts`).
 - All timestamps are stored and returned in **UTC** (ISO-8601, e.g. `2026-12-16T10:15:30Z`).
 - Secrets come only from environment variables (see `.env.example`). Never hard-code or commit them.
 - Controllers stay thin: validate input, call services, return DTOs (never EF entities directly).
@@ -49,7 +52,7 @@ From Task 2 onward, `CustomMinHeap`, `CircularBuffer` and `DomainTrie` in
 | `frontend/` | React + Vite + TypeScript + Tailwind app (Task 4+) |
 | `ml-python/` | FastAPI anomaly detection + reports (Task 7–8) |
 | `docs/` | API, handoff, architecture, design exports, DSA/ML/deployment/viva notes |
-| `docker-compose.yml` | Local PostgreSQL (extended with full stack in Task 9) |
+| `docker-compose.yml` | Optional local PostgreSQL (or use the Supabase project instead) |
 
 ## Plan limits (target — enforced in backend by Task 9)
 

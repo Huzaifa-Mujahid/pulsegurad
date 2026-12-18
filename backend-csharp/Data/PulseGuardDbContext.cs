@@ -25,8 +25,6 @@ public class PulseGuardDbContext(DbContextOptions<PulseGuardDbContext> options) 
             entity.ToTable("Users");
             entity.HasKey(u => u.Id);
             entity.Property(u => u.Email).HasMaxLength(320).IsRequired();
-            entity.HasIndex(u => u.Email).IsUnique();
-            entity.Property(u => u.PasswordHash).HasMaxLength(512).IsRequired();
             entity.Property(u => u.Plan).HasConversion<string>().HasMaxLength(16).IsRequired();
             entity.Property(u => u.CreatedAt).IsRequired();
         });

@@ -1,6 +1,4 @@
-using System.IdentityModel.Tokens.Jwt;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using PulseGuard.Data;
 using PulseGuard.Data.Entities;
 using PulseGuard.Services;
@@ -37,7 +35,7 @@ public class ModelAndTokenTests
     }
 
     [Fact]
-    public void Model_ContainsAllFourTables_AndStoresEnumsAsStrings()
+    public void Model_ContainsAllTables_StoresEnumsAsStrings_AndHasNoLocalPasswords()
     {
         using var db = CreateContext();
 
@@ -45,12 +43,20 @@ public class ModelAndTokenTests
         Assert.Equal("Monitors", db.Model.FindEntityType(typeof(Monitor))!.GetTableName());
         Assert.Equal("PingLogs", db.Model.FindEntityType(typeof(PingLog))!.GetTableName());
         Assert.Equal("Incidents", db.Model.FindEntityType(typeof(Incident))!.GetTableName());
+        Assert.Equal("AlertSettings", db.Model.FindEntityType(typeof(AlertSettings))!.GetTableName());
 
         var planProperty = db.Model.FindEntityType(typeof(User))!.FindProperty(nameof(User.Plan))!;
         Assert.Equal(typeof(string), planProperty.GetProviderClrType());
 
         var statusProperty = db.Model.FindEntityType(typeof(Monitor))!.FindProperty(nameof(Monitor.Status))!;
         Assert.Equal(typeof(string), statusProperty.GetProviderClrType());
+
+        // Passwords are owned by Supabase Auth; the local profile table has no password column.
+        var userType = db.Model.FindEntityType(typeof(User))!;
+        Assert.Null(userType.FindProperty("PasswordHash"));
+
+        // Email uniqueness is enforced by Supabase Auth, not locally (allows legacy/re-created users).
+        Assert.DoesNotContain(userType.GetIndexes(), i => i.IsUnique);
 
         // Every foreign key cascades from user -> monitor and monitor -> logs/incidents.
         var monitorForeignKey = db.Model.FindEntityType(typeof(Monitor))!.GetForeignKeys().Single();
@@ -62,42 +68,18 @@ public class ModelAndTokenTests
 
         var incidentForeignKey = db.Model.FindEntityType(typeof(Incident))!.GetForeignKeys().Single();
         Assert.Equal(DeleteBehavior.Cascade, incidentForeignKey.DeleteBehavior);
-
-        // Email must be unique.
-        var emailIndex = db.Model.FindEntityType(typeof(User))!.GetIndexes()
-            .Single(i => i.Properties.Single().Name == nameof(User.Email));
-        Assert.True(emailIndex.IsUnique);
     }
 
     [Fact]
-    public void JwtTokenService_IssuesSignedTokenWithExpectedClaimsAndExpiry()
+    public void SupabaseOptions_DerivesIssuerAndJwksUrl_AndChoosesVerificationMode()
     {
-        var options = Options.Create(new JwtOptions
-        {
-            Issuer = "PulseGuard",
-            Audience = "PulseGuard",
-            Secret = TestWebAppFactory.TestJwtSecret,
-            ExpiryMinutes = 30
-        });
-        var service = new JwtTokenService(options);
-        var user = new User
-        {
-            Id = Guid.NewGuid(),
-            Email = "huzaifa.offcial.dev@gmail.com",
-            Plan = UserPlan.Free
-        };
+        var jwksMode = new SupabaseOptions { Url = "https://abc123.supabase.co/", JwtSecret = "" };
+        Assert.Equal("https://abc123.supabase.co", jwksMode.NormalizedUrl);
+        Assert.Equal("https://abc123.supabase.co/auth/v1", jwksMode.Issuer);
+        Assert.Equal("https://abc123.supabase.co/auth/v1/.well-known/jwks.json", jwksMode.JwksUrl);
+        Assert.True(jwksMode.UsesJwks);
 
-        var before = DateTimeOffset.UtcNow;
-        var issued = service.Issue(user);
-        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(issued.Token);
-
-        Assert.Equal("PulseGuard", jwt.Issuer);
-        Assert.Contains("PulseGuard", jwt.Audiences);
-        Assert.Equal(user.Id.ToString(), jwt.Claims.Single(c => c.Type == "sub").Value);
-        Assert.Equal(user.Email, jwt.Claims.Single(c => c.Type == "email").Value);
-        Assert.Equal("Free", jwt.Claims.Single(c => c.Type == "plan").Value);
-        Assert.True(issued.ExpiresAt > before.AddMinutes(29));
-        Assert.True(issued.ExpiresAt <= DateTimeOffset.UtcNow.AddMinutes(31));
-        Assert.Equal("HS256", jwt.Header.Alg);
+        var legacyMode = new SupabaseOptions { Url = "https://abc123.supabase.co", JwtSecret = "secret" };
+        Assert.False(legacyMode.UsesJwks);
     }
 }

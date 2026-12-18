@@ -111,7 +111,7 @@ public class RealtimeTests : IClassFixture<RealtimeTestFactory>
             null);
         Assert.Equal(HttpStatusCode.Unauthorized, invalid.StatusCode);
 
-        var (token, _) = await ApiTestHelpers.RegisterAsync(
+        var (token, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(),
             ApiTestHelpers.UniqueEmail("realtime-negotiate"));
 
@@ -130,10 +130,10 @@ public class RealtimeTests : IClassFixture<RealtimeTestFactory>
     [Fact]
     public async Task MonitorChecked_DeliversOnlyToOwnerGroup_WithStatusAndLatency()
     {
-        var (tokenA, _) = await ApiTestHelpers.RegisterAsync(
+        var (tokenA, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(),
             ApiTestHelpers.UniqueEmail("realtime-a"));
-        var (tokenB, _) = await ApiTestHelpers.RegisterAsync(
+        var (tokenB, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(),
             ApiTestHelpers.UniqueEmail("realtime-b"));
         using var clientA = ApiTestHelpers.CreateAuthedClient(_factory, tokenA);
@@ -270,7 +270,7 @@ public class RealtimeTests : IClassFixture<RealtimeTestFactory>
     public async Task HubConnection_AfterReconnect_RejoinsUsersGroupAndReceivesEvents()
     {
         var email = ApiTestHelpers.UniqueEmail("realtime-reconnect");
-        var (token, userId) = await ApiTestHelpers.RegisterAsync(_factory.CreateClient(), email);
+        var (token, userId) = await ApiTestHelpers.CreateUserAsync(_factory.CreateClient(), email);
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
         var monitorId = await CreateMonitorAsync(client, "Reconnect monitor", "https://reconnect.example.com/");
 

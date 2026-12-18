@@ -7,12 +7,6 @@ export interface User {
   createdAt: string;
 }
 
-export interface AuthResponse {
-  token: string;
-  expiresAt: string;
-  user: User;
-}
-
 export type MonitorStatus = 'Pending' | 'Operational' | 'Degraded' | 'Down';
 
 export interface Monitor {

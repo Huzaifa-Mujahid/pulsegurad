@@ -1,7 +1,6 @@
 import type {
   AlertSettings,
   AlertTestResponse,
-  AuthResponse,
   Monitor,
   MonitorDetail,
   MonitorOverview,
@@ -10,6 +9,8 @@ import type {
   User,
 } from '../types';
 
+import { getAccessToken } from './supabase';
+
 const RAW_BASE_URL = import.meta.env.VITE_API_URL as string | undefined;
 
 /** Backend base URL from VITE_API_URL (build-time env var), with a safe local default. */
@@ -17,25 +18,7 @@ export const API_BASE_URL = (
   RAW_BASE_URL && RAW_BASE_URL.trim() ? RAW_BASE_URL.trim() : 'http://localhost:5080'
 ).replace(/\/+$/, '');
 
-const TOKEN_KEY = 'pulseguard.token';
 const USER_KEY = 'pulseguard.user';
-
-export function getStoredToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setStoredToken(token: string | null): void {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    // Storage can be unavailable in private mode; the app still works for the session.
-  }
-}
 
 export function getStoredUser(): User | null {
   try {
@@ -121,8 +104,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
-  const token = getStoredToken();
-  if (auth && token) headers.Authorization = `Bearer ${token}`;
+  if (auth) {
+    const token = await getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
 
   let response: Response;
   try {
@@ -173,22 +158,6 @@ function buildQuery(params: Record<string, number | undefined>): string {
 }
 
 export const api = {
-  register(email: string, password: string): Promise<AuthResponse> {
-    return request<AuthResponse>('/api/auth/register', {
-      method: 'POST',
-      body: { email, password },
-      auth: false,
-    });
-  },
-
-  login(email: string, password: string): Promise<AuthResponse> {
-    return request<AuthResponse>('/api/auth/login', {
-      method: 'POST',
-      body: { email, password },
-      auth: false,
-    });
-  },
-
   me(): Promise<User> {
     return request<User>('/api/auth/me');
   },
