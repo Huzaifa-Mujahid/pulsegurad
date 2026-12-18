@@ -35,7 +35,7 @@ public class MonitorInsightsService(
             .Where(m => m.UserId == userId)
             // Projection keeps the query small; only fields used below are read.
             .Select(m => new MonitorRow(
-                m.Id, m.Name, m.Url, m.IntervalSeconds, m.Status, m.IsPublic, m.CreatedAt))
+                m.Id, m.Name, m.Url, m.IntervalSeconds, m.Status, m.IsPublic, m.CreatedAt, m.Slug))
             .ToListAsync(ct);
 
         var now = DateTimeOffset.UtcNow;
@@ -98,7 +98,7 @@ public class MonitorInsightsService(
             .AsNoTracking()
             .Where(m => m.Id == monitorId && m.UserId == userId)
             .Select(m => new MonitorRow(
-                m.Id, m.Name, m.Url, m.IntervalSeconds, m.Status, m.IsPublic, m.CreatedAt))
+                m.Id, m.Name, m.Url, m.IntervalSeconds, m.Status, m.IsPublic, m.CreatedAt, m.Slug))
             .SingleOrDefaultAsync(ct);
 
         if (monitor is null)
@@ -178,7 +178,8 @@ public class MonitorInsightsService(
                 monitor.IntervalSeconds,
                 monitor.Status,
                 monitor.IsPublic,
-                monitor.CreatedAt),
+                monitor.CreatedAt,
+                monitor.Slug),
             stats,
             BuildBuckets(logs, cutoff, now, bucketCount),
             recentLogs,
@@ -280,5 +281,6 @@ public class MonitorInsightsService(
         int IntervalSeconds,
         MonitorStatus Status,
         bool IsPublic,
-        DateTimeOffset CreatedAt);
+        DateTimeOffset CreatedAt,
+        string? Slug);
 }

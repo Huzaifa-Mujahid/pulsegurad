@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using System.Text;
 using PulseGuard.Contracts;
 using PulseGuard.Data;
 using PulseGuard.Data.Entities;
+using PulseGuard.DataStructures;
 using PulseGuard.Monitoring;
 using Monitor = PulseGuard.Data.Entities.Monitor;
 
@@ -23,7 +25,7 @@ public record MonitorResult(MonitorResultStatus Status, MonitorResponse? Monitor
     public static MonitorResult NotFound() => new(MonitorResultStatus.NotFound);
 }
 
-public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringEngine)
+public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringEngine, DomainTrie domainTrie)
 {
     public const int MinIntervalSeconds = 30;
     public const int MaxIntervalSeconds = 86400;
@@ -54,7 +56,7 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
             .AsNoTracking()
             .Where(m => m.UserId == userId)
             .Select(m => new MonitorResponse(
-                m.Id, m.Name, m.Url, m.IntervalSeconds, m.Status, m.IsPublic, m.CreatedAt))
+                m.Id, m.Name, m.Url, m.IntervalSeconds, m.Status, m.IsPublic, m.CreatedAt, m.Slug))
             .ToListAsync(ct);
 
         return monitors.OrderByDescending(m => m.CreatedAt).ToList();
@@ -67,8 +69,38 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
             .AsNoTracking()
             .Where(m => m.Id == monitorId && m.UserId == userId)
             .Select(m => new MonitorResponse(
-                m.Id, m.Name, m.Url, m.IntervalSeconds, m.Status, m.IsPublic, m.CreatedAt))
+                m.Id, m.Name, m.Url, m.IntervalSeconds, m.Status, m.IsPublic, m.CreatedAt, m.Slug))
             .SingleOrDefaultAsync(ct);
+    }
+
+    /// <summary>
+    /// Searches the DomainTrie by prefix (Task 6) and returns only the monitors of the given
+    /// user (search results are user-scoped).
+    /// </summary>
+    public async Task<IReadOnlyList<MonitorResponse>> SearchAsync(Guid userId, string prefix, CancellationToken ct = default)
+    {
+        var ids = domainTrie.Search(prefix.Trim(), 20).ToHashSet();
+        var monitors = await db.Monitors
+            .AsNoTracking()
+            .Where(m => m.UserId == userId && ids.Contains(m.Id))
+            .Select(m => new MonitorResponse(
+                m.Id, m.Name, m.Url, m.IntervalSeconds, m.Status, m.IsPublic, m.CreatedAt, m.Slug))
+            .ToListAsync(ct);
+
+        return monitors.ToList();
+    }
+
+    /// <summary>Returns every public monitor with the given status page slug.</summary>
+    public async Task<IReadOnlyList<MonitorResponse>> GetPublicBySlugAsync(string slug, CancellationToken ct = default)
+    {
+        var monitors = await db.Monitors
+            .AsNoTracking()
+            .Where(m => m.IsPublic && m.Slug == slug)
+            .Select(m => new MonitorResponse(
+                m.Id, m.Name, m.Url, m.IntervalSeconds, m.Status, m.IsPublic, m.CreatedAt, m.Slug))
+            .ToListAsync(ct);
+
+        return monitors.ToList();
     }
 
     public async Task<MonitorResult> CreateAsync(Guid userId, MonitorRequest request, CancellationToken ct = default)
@@ -97,6 +129,16 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
             return MonitorResult.BadRequest($"This plan allows at most {maxMonitors} monitors.");
         }
 
+        var slug = string.IsNullOrWhiteSpace(request.Slug)
+            ? GenerateSlug(request.Name.Trim())
+            : request.Slug.Trim();
+
+        var slugTaken = await db.Monitors.AnyAsync(m => m.Slug == slug, ct);
+        if (slugTaken)
+        {
+            return MonitorResult.BadRequest($"A monitor with slug '{slug}' already exists.");
+        }
+
         var monitor = new Monitor
         {
             UserId = userId,
@@ -105,11 +147,13 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
             IntervalSeconds = request.IntervalSeconds,
             Status = MonitorStatus.Pending,
             IsPublic = request.IsPublic,
+            Slug = slug,
             CreatedAt = DateTimeOffset.UtcNow
         };
 
         db.Monitors.Add(monitor);
         await db.SaveChangesAsync(ct);
+        domainTrie.Insert(monitor.Id, monitor.Name, ExtractDomain(monitor.Url));
         monitoringEngine.NotifyMonitorCreated(monitor);
 
         return MonitorResult.Success(ToResponse(monitor));
@@ -145,7 +189,23 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
         monitor.Url = request.Url.Trim();
         monitor.IntervalSeconds = request.IntervalSeconds;
         monitor.IsPublic = request.IsPublic;
+
+        var newSlug = string.IsNullOrWhiteSpace(request.Slug)
+            ? GenerateSlug(request.Name.Trim())
+            : request.Slug.Trim();
+        monitor.Slug = newSlug;
+
+        var slugTaken = await db.Monitors
+            .Where(m => m.Id != monitor.Id)
+            .AnyAsync(m => m.Slug == newSlug, ct);
+        if (slugTaken)
+        {
+            return MonitorResult.BadRequest($"A monitor with slug '{newSlug}' already exists.");
+        }
+
         await db.SaveChangesAsync(ct);
+        domainTrie.Remove(monitor.Id);
+        domainTrie.Insert(monitor.Id, monitor.Name, ExtractDomain(monitor.Url));
         monitoringEngine.NotifyMonitorUpdated(monitor);
 
         return MonitorResult.Success(ToResponse(monitor));
@@ -162,6 +222,7 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
 
         db.Monitors.Remove(monitor);
         await db.SaveChangesAsync(ct);
+        domainTrie.Remove(monitor.Id);
         monitoringEngine.NotifyMonitorDeleted(monitorId);
         return true;
     }
@@ -195,6 +256,23 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
         return null;
     }
 
-    private static MonitorResponse ToResponse(Monitor monitor) =>
-        new(monitor.Id, monitor.Name, monitor.Url, monitor.IntervalSeconds, monitor.Status, monitor.IsPublic, monitor.CreatedAt);
+    private static MonitorResponse ToResponse(Monitor monitor) => new(
+        monitor.Id, monitor.Name, monitor.Url, monitor.IntervalSeconds,
+        monitor.Status, monitor.IsPublic, monitor.CreatedAt, monitor.Slug);
+
+    private static string GenerateSlug(string name)
+    {
+        var slug = string.Join('-',
+            name.ToLower().Where(c => char.IsLetterOrDigit(c) || c == '-').ToArray());
+        while (slug.Contains("--")) slug = slug.Replace("--", "-");
+        return slug.Trim('-').Substring(0, Math.Min(slug.Length, 128));
+    }
+
+    private static string? ExtractDomain(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        if (Uri.TryCreate(url, UriKind.Absolute, out var u))
+            return u.Host;
+        return null;
+    }
 }

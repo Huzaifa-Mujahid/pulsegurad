@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using PulseGuard.Data;
+using PulseGuard.DataStructures;
 using PulseGuard.Hubs;
 using PulseGuard.Monitoring;
 using PulseGuard.Services;
@@ -63,6 +64,7 @@ builder.Services.AddScoped<AlertSettingsService>();
 builder.Services.AddScoped<AlertDeliveryService>();
 
 // Real-time live check updates (Task 5): SignalR hub, per-user groups, camelCase JSON.
+builder.Services.AddSingleton<DomainTrie>();
 builder.Services.AddSignalR()
     .AddJsonProtocol(options =>
     {

@@ -38,6 +38,8 @@ public class PulseGuardDbContext(DbContextOptions<PulseGuardDbContext> options) 
             entity.Property(m => m.IntervalSeconds).IsRequired();
             entity.Property(m => m.Status).HasConversion<string>().HasMaxLength(16).IsRequired();
             entity.Property(m => m.IsPublic).IsRequired();
+            entity.Property(m => m.Slug).HasMaxLength(128);
+            entity.HasIndex(m => m.Slug).IsUnique();
             entity.Property(m => m.CreatedAt).IsRequired();
             entity.HasIndex(m => m.UserId);
             entity.HasOne(m => m.User)

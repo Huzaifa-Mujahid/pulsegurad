@@ -26,6 +26,9 @@ public class Monitor
 
     public bool IsPublic { get; set; }
 
+    /// <summary>Public status page slug (unique; auto-generated from the name when not set).</summary>
+    public string? Slug { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public List<PingLog> PingLogs { get; set; } = [];

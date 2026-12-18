@@ -18,6 +18,13 @@ public class MonitorRequest
     public int IntervalSeconds { get; set; } = 300;
 
     public bool IsPublic { get; set; }
+
+    /// <summary>
+    /// Optional public status page slug. When omitted (or blank) it is generated from the
+    /// monitor name. Must be at most 128 characters.
+    /// </summary>
+    [StringLength(128, MinimumLength = 1, ErrorMessage = "Slug must be between 1 and 128 characters.")]
+    public string? Slug { get; set; }
 }
 
 public record MonitorResponse(
@@ -27,4 +34,5 @@ public record MonitorResponse(
     int IntervalSeconds,
     MonitorStatus Status,
     bool IsPublic,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string? Slug);

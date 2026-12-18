@@ -10,7 +10,18 @@ namespace PulseGuard.Controllers;
 [Route("api/monitors")]
 public class MonitorsController(MonitorService monitorService) : ControllerBase
 {
-    /// <summary>Lists the logged-in user's monitors.</summary>
+    /// <summary>Searches monitors by prefix (Task 6). Returns only the authenticated user's monitors.</summary>
+    [HttpGet("search")]
+    [ProducesResponseType(typeof(IReadOnlyList<MonitorResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> Search(string q, CancellationToken ct)
+    {
+        var userId = User.GetUserId();
+        if (userId is null) return Unauthorized(new { error = "Unauthorized." });
+
+        var monitors = await monitorService.SearchAsync(userId.Value, q, ct);
+        return Ok(monitors);
+    }
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<MonitorResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
