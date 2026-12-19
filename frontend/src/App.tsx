@@ -7,6 +7,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { MonitorDetailPage } from './pages/MonitorDetailPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { PublicStatusPage } from './pages/PublicStatusPage';
 import { RegisterPage } from './pages/RegisterPage';
 
 function ProtectedRoute() {
@@ -30,6 +31,8 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/status/:slug" element={<PublicStatusPage />} />
+
         <Route element={<PublicOnlyRoute />}>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />

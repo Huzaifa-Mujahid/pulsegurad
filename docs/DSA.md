@@ -102,8 +102,8 @@ A fixed-capacity ring buffer. The monitoring engine keeps the last `50` check re
 
 **File:** `DataStructures/DomainTrie.cs`
 
-A character trie for **prefix search** over monitor names and domains, used later by the dashboard
-search/autocomplete API (Task 6).
+A character trie for **prefix search** over monitor names and domains, used by the dashboard
+search API (`GET /api/monitors/search?q=...`, Task 6).
 
 ### Internal design
 
@@ -166,7 +166,7 @@ Tests include concurrent cases:
 | Task | Usage |
 |---|---|
 | Task 3 (monitoring engine — implemented) | `CustomMinHeap` schedules `NextCheckTime`; `CircularBuffer<CheckResult>` keeps the last 50 results per monitor and is rebuilt from recent `PingLogs` on startup |
-| Task 6 (search + status page) | `DomainTrie` will back `GET /api/monitors/search?q=...`; API will keep the trie in sync on monitor create/update/delete |
+| Task 6 (search + status page — implemented) | `DomainTrie` backs `GET /api/monitors/search?q=...` (user-scoped, prefix-only, max 20); `MonitorService` keeps the trie in sync on create/update/delete. Public status pages use the unique monitor `slug` and unauthenticated `GET /api/status/{slug}` |
 
 No EF entities or REST endpoints were changed in Task 2. Task 3 added nullable `PingLog` columns
 (`DnsMs`, `IcmpReachable`, `CertificateExpiresAt`) and the monitoring engine, but no REST endpoints.

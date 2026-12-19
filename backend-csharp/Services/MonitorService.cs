@@ -129,9 +129,7 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
             return MonitorResult.BadRequest($"This plan allows at most {maxMonitors} monitors.");
         }
 
-        var slug = string.IsNullOrWhiteSpace(request.Slug)
-            ? GenerateSlug(request.Name.Trim())
-            : request.Slug.Trim();
+        var slug = ResolveSlug(request);
 
         var slugTaken = await db.Monitors.AnyAsync(m => m.Slug == slug, ct);
         if (slugTaken)
@@ -190,9 +188,7 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
         monitor.IntervalSeconds = request.IntervalSeconds;
         monitor.IsPublic = request.IsPublic;
 
-        var newSlug = string.IsNullOrWhiteSpace(request.Slug)
-            ? GenerateSlug(request.Name.Trim())
-            : request.Slug.Trim();
+        var newSlug = ResolveSlug(request);
         monitor.Slug = newSlug;
 
         var slugTaken = await db.Monitors
@@ -253,6 +249,12 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
             return $"IntervalSeconds must be between {MinIntervalSeconds} and {MaxIntervalSeconds}.";
         }
 
+        if (!string.IsNullOrWhiteSpace(request.Slug)
+            && !IsValidSlug(request.Slug.Trim().ToLowerInvariant()))
+        {
+            return "Slug must be 1-128 lowercase letters, numbers or single hyphens.";
+        }
+
         return null;
     }
 
@@ -260,12 +262,76 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
         monitor.Id, monitor.Name, monitor.Url, monitor.IntervalSeconds,
         monitor.Status, monitor.IsPublic, monitor.CreatedAt, monitor.Slug);
 
+    private static string ResolveSlug(MonitorRequest request) =>
+        string.IsNullOrWhiteSpace(request.Slug)
+            ? GenerateSlug(request.Name.Trim())
+            : request.Slug.Trim().ToLowerInvariant();
+
+    /// <summary>URL-safe slug: lowercase a-z, 0-9 and single hyphens (no leading/trailing hyphen).</summary>
     private static string GenerateSlug(string name)
     {
-        var slug = string.Join('-',
-            name.ToLower().Where(c => char.IsLetterOrDigit(c) || c == '-').ToArray());
-        while (slug.Contains("--")) slug = slug.Replace("--", "-");
-        return slug.Trim('-').Substring(0, Math.Min(slug.Length, 128));
+        var builder = new StringBuilder(128);
+        var lastWasHyphen = true;
+
+        foreach (var raw in name.Trim().ToLowerInvariant())
+        {
+            if (builder.Length == 128)
+            {
+                break;
+            }
+
+            if (raw is >= 'a' and <= 'z' or >= '0' and <= '9')
+            {
+                builder.Append(raw);
+                lastWasHyphen = false;
+            }
+            else if (!lastWasHyphen)
+            {
+                builder.Append('-');
+                lastWasHyphen = true;
+            }
+        }
+
+        while (builder.Length > 0 && builder[^1] == '-')
+        {
+            builder.Length--;
+        }
+
+        return builder.Length == 0
+            ? $"monitor-{Guid.NewGuid():N}"[..16]
+            : builder.ToString();
+    }
+
+    private static bool IsValidSlug(string slug)
+    {
+        if (slug.Length is 0 or > 128 || slug[0] == '-' || slug[^1] == '-')
+        {
+            return false;
+        }
+
+        var previousWasHyphen = false;
+        foreach (var c in slug)
+        {
+            if (c == '-')
+            {
+                if (previousWasHyphen)
+                {
+                    return false;
+                }
+
+                previousWasHyphen = true;
+            }
+            else if (c is >= 'a' and <= 'z' or >= '0' and <= '9')
+            {
+                previousWasHyphen = false;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static string? ExtractDomain(string? url)

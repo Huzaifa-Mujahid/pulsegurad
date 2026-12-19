@@ -86,3 +86,20 @@ public record MonitorDetailResponse(
     IReadOnlyList<UptimeBucket> Series,
     IReadOnlyList<MonitorLogResponse> Logs,
     IReadOnlyList<MonitorIncidentResponse> Incidents);
+
+/// <summary>
+/// Public status page payload for a monitor marked public (Task 6). Contains only public
+/// monitor details, 30-day uptime/latency stats, 30 daily buckets and recent incidents.
+/// </summary>
+public record PublicStatusResponse(
+    string Slug,
+    string Name,
+    string Url,
+    MonitorStatus Status,
+    DateTimeOffset? LastCheckedAt,
+    double? UptimePercent,
+    double? AvgLatencyMs,
+    int CheckCount,
+    IReadOnlyList<UptimeBucket> Buckets,
+    IReadOnlyList<MonitorIncidentResponse> Incidents,
+    DateTimeOffset GeneratedAt);

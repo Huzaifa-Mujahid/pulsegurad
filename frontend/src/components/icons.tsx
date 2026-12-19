@@ -202,3 +202,13 @@ export function SendIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function ExternalLinkIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9.5 2.5h4v4" />
+      <path d="M13.5 2.5L7.5 8.5" />
+      <path d="M12 9v3.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3.5" />
+    </Icon>
+  );
+}

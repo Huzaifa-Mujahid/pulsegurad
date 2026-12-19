@@ -4,6 +4,7 @@ import { DeleteMonitorDialog } from '../components/DeleteMonitorDialog';
 import { MonitorFormModal } from '../components/MonitorFormModal';
 import {
   EditIcon,
+  ExternalLinkIcon,
   KebabIcon,
   PlusIcon,
   PulseIcon,
@@ -16,6 +17,7 @@ import {
   ErrorBanner,
   IconButton,
   Skeleton,
+  Spinner,
   StatusDot,
   buttonPrimary,
   buttonSecondary,
@@ -65,6 +67,7 @@ function toMonitor(item: MonitorOverviewItem): Monitor {
     status: item.status,
     isPublic: item.isPublic,
     createdAt: '',
+    slug: item.slug,
   };
 }
 
@@ -171,6 +174,19 @@ function MonitorRow({
               <EditIcon />
               Edit monitor
             </button>
+            {item.isPublic && item.slug && (
+              <a
+                role="menuitem"
+                href={`/status/${encodeURIComponent(item.slug)}`}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setMenuOpen(false)}
+                className="flex w-full items-center gap-2 rounded-button px-2.5 py-2 text-left font-label text-label-sm text-ink transition-colors duration-state-change hover:bg-muted focus-ring"
+              >
+                <ExternalLinkIcon />
+                View status page
+              </a>
+            )}
             <button
               type="button"
               role="menuitem"
@@ -313,6 +329,8 @@ export function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterKey>('All');
   const [search, setSearch] = useState('');
+  const [serverMatches, setServerMatches] = useState<string[] | null>(null);
+  const [searching, setSearching] = useState(false);
   const [formState, setFormState] = useState<
     { mode: 'closed' } | { mode: 'open'; monitor: Monitor | null }
   >({ mode: 'closed' });
@@ -408,6 +426,40 @@ export function DashboardPage() {
 
   const realtimeStatus = useMonitorRealtime(handleChecked, scheduleResync);
 
+  // Prefix search goes through the backend DomainTrie (debounced, user-scoped); during the
+  // debounce/request and on failure the local substring filter keeps the list responsive.
+  useEffect(() => {
+    const query = search.trim();
+    if (!query) {
+      setServerMatches(null);
+      setSearching(false);
+      return;
+    }
+
+    setSearching(true);
+    setServerMatches(null);
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const results = await api.searchMonitors(query, controller.signal);
+        if (controller.signal.aborted) return;
+        setServerMatches(results.map((monitor) => monitor.id));
+      } catch (caught) {
+        if (controller.signal.aborted) return;
+        if (caught instanceof DOMException && caught.name === 'AbortError') return;
+        if (caught instanceof ApiError && caught.status === 401) return;
+        setServerMatches(null);
+      } finally {
+        if (!controller.signal.aborted) setSearching(false);
+      }
+    }, 250);
+
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [search]);
+
   // Polling is a fallback only while the SignalR connection is not live.
   useEffect(() => {
     if (realtimeStatus === 'live') return;
@@ -426,14 +478,16 @@ export function DashboardPage() {
 
   const monitors = overview?.monitors ?? [];
   const normalizedQuery = search.trim().toLowerCase();
+  const serverMatchSet = serverMatches ? new Set(serverMatches) : null;
+  const matchesLocally = (item: MonitorOverviewItem) =>
+    item.name.toLowerCase().includes(normalizedQuery) ||
+    item.url.toLowerCase().includes(normalizedQuery) ||
+    monitorHost(item.url).toLowerCase().includes(normalizedQuery);
   const visible = monitors.filter((item) => {
     if (filter !== 'All' && item.status !== filter) return false;
     if (!normalizedQuery) return true;
-    return (
-      item.name.toLowerCase().includes(normalizedQuery) ||
-      item.url.toLowerCase().includes(normalizedQuery) ||
-      monitorHost(item.url).toLowerCase().includes(normalizedQuery)
-    );
+    if (serverMatchSet) return serverMatchSet.has(item.id);
+    return matchesLocally(item);
   });
 
   const countFor = (key: FilterKey): number => {
@@ -505,8 +559,14 @@ export function DashboardPage() {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search monitors..."
-                className="w-full rounded-input border border-hairline bg-surface py-1.5 pl-8 pr-3 font-body text-body-sm text-ink placeholder:text-subtle transition-colors duration-state-change focus:border-ink focus:outline-none focus-visible:ring-1 focus-visible:ring-ink"
+                aria-busy={searching}
+                className="w-full rounded-input border border-hairline bg-surface py-1.5 pl-8 pr-8 font-body text-body-sm text-ink placeholder:text-subtle transition-colors duration-state-change focus:border-ink focus:outline-none focus-visible:ring-1 focus-visible:ring-ink"
               />
+              {searching && (
+                <span className="pointer-events-none absolute right-3 text-subtle" aria-hidden="true">
+                  <Spinner className="h-3.5 w-3.5" />
+                </span>
+              )}
             </label>
 
             <IconButton

@@ -1,11 +1,12 @@
-# PulseGuard — Backend API (Tasks 1–8 + Supabase)
+# PulseGuard — Backend API (Tasks 1–9 + Supabase)
 
 > Every endpoint is under `/api`. JSON bodies use **camelCase**. All timestamps are **UTC**
 > (ISO-8601, e.g. `2026-12-16T10:15:30.1234567+00:00`).
 > Enums (`plan`, `status`) are serialized as **strings**. Task 3 added the monitoring engine;
 > Task 4 added the dashboard/detail read endpoints and CORS for the React frontend; Task 5 added
 > alert settings/test endpoints, incident alerts (Gmail SMTP, Discord, Slack) and the SignalR hub;
-> Task 6 added monitor search (DomainTrie) and the monitor `slug`; Task 7 added ML latency anomaly
+> Task 6 added monitor search (DomainTrie), the monitor `slug` (migration `AddMonitorSlug`) and the
+> unauthenticated `GET /api/status/{slug}` public status page endpoint; Task 7 added ML latency anomaly
 > detection via the internal Python service; Task 8 added weekly PDF/PNG reports rendered by the
 > same ML service. Supabase Auth replaced local register/login/password storage (see Auth below).
 
@@ -344,7 +345,8 @@ queued for an immediate first check by the monitoring engine (Task 3).
   "name": "Zoverex Production API",
   "url": "https://api.zoverex.com/health",
   "intervalSeconds": 60,
-  "isPublic": false
+  "isPublic": false,
+  "slug": "zoverex-production-api"
 }
 ```
 | Field | Rules |
@@ -353,6 +355,7 @@ queued for an immediate first check by the monitoring engine (Task 3).
 | `url` | Required, absolute `http://` or `https://` URL, max 2048 chars (host required) |
 | `intervalSeconds` | Optional, default `300`; range `30`–`86400` globally, then plan-specific minimum (`Free` requires ≥ 300, `Pro` allows 30) |
 | `isPublic` | Optional, default `false` |
+| `slug` | Optional; auto-generated from `name` when omitted/blank; normalized lowercase, 1–128 chars, only `a-z`, `0-9` and single hyphens (no leading/trailing hyphen); globally unique (collision → `400`) |
 
 | Status | Meaning |
 |---|---|
@@ -382,6 +385,20 @@ engine removes the monitor from its schedule (any in-flight check result is disc
 |---|---|
 | `204 No Content` | Deleted |
 | `404 Not Found` | Not found **or** owned by another user |
+
+### `GET /api/monitors/search` 🔒 (Task 6)
+Prefix search over the logged-in user's monitors using `DomainTrie` (each monitor is indexed by
+display name and URL domain; matching is case-insensitive and prefix-only). Results are scoped to
+the logged-in user and capped at 20 entries.
+
+| Query | Rules |
+|---|---|
+| `q` | Optional prefix; missing or blank returns `[]` |
+
+| Status | Meaning |
+|---|---|
+| `200 OK` | Array of `MonitorResponse` (may be empty) |
+| `401 Unauthorized` | Missing/invalid/expired token |
 
 ### `GET /api/monitors/overview` 🔒
 Dashboard rollup for the logged-in user in one request: status counts, global uptime/average
@@ -439,6 +456,43 @@ service with the internal API key and maps the result to `MonitorAnomaliesRespon
 > The ML call has a **5 second** timeout (`Ml__TimeoutSeconds`), no retries and all failures are
 > swallowed into `available: false`; anomaly detection can never break monitoring or other
 > endpoints. The internal API key is never logged or returned.
+
+---
+
+## Public status pages (Task 6, no auth)
+
+### `GET /api/status/{slug}`
+Unauthenticated public status page data for one monitor marked `isPublic = true`. Unknown slugs
+and private monitors return `404` (indistinguishable, so private monitors cannot be probed). The
+payload never contains owner emails, webhooks, alert settings or other monitors.
+
+**200 OK** (`PublicStatusResponse`)
+```json
+{
+  "slug": "zoverex-production-api",
+  "name": "Zoverex Production API",
+  "url": "https://api.zoverex.com/health",
+  "status": "Operational",
+  "lastCheckedAt": "2026-12-17T15:29:00.0000000+00:00",
+  "uptimePercent": 99.31,
+  "avgLatencyMs": 157.2,
+  "checkCount": 1440,
+  "buckets": ["...30 UptimeBucket[] (30 daily slices over the trailing 30 days)"],
+  "incidents": ["...MonitorIncidentResponse[] (newest first, max 20)"],
+  "generatedAt": "2026-12-17T15:30:00.0000000+00:00"
+}
+```
+- Trailing 30-day window `[now - 30 days, now]` split into 30 equal buckets.
+- `uptimePercent` counts every check (success ÷ total, 2 decimals); `avgLatencyMs` averages only
+  **successful** checks (1 decimal); both `null` when no matching checks.
+- `lastCheckedAt` is the newest in-window check timestamp (`null` when none).
+- `incidents` are newest first (`durationSeconds` computed against `endedAt ?? now`) and include
+  only incidents of this monitor.
+
+| Status | Meaning |
+|---|---|
+| `200 OK` | `PublicStatusResponse` |
+| `404 Not Found` | Unknown slug **or** monitor is not public: `{ "error": "Status page not found." }` |
 
 ---
 
@@ -575,8 +629,6 @@ results. It does not change monitoring state.
 
 ---
 
-## Planned endpoints (later tasks, not implemented yet)
+## Planned work (not implemented yet)
 
-- Task 6: `GET /api/monitors/search?q=...` is implemented (user-scoped, auth required); the public
-  `GET /api/status/{slug}` route is still pending (`MonitorService.GetPublicBySlugAsync` exists).
 - Task 9: frontend pricing/plan-limit UI (backend plan limits are already enforced).

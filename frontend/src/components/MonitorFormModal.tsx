@@ -1,6 +1,8 @@
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { ApiError, api, getErrorMessage } from '../lib/api';
 import type { Monitor } from '../types';
+import { ExternalLinkIcon } from './icons';
 import {
   ErrorBanner,
   ModalHeader,
@@ -9,6 +11,25 @@ import {
   buttonPrimary,
   inputClass,
 } from './ui';
+
+function previewSlugFromName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 128)
+    .replace(/-+$/g, '');
+}
+
+function normalizeSlugInput(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+/, '')
+    .slice(0, 128);
+}
 
 type IntervalChoice = 30 | 60 | 300 | 'custom';
 
@@ -23,6 +44,7 @@ interface FieldErrors {
   name?: string;
   url?: string;
   interval?: string;
+  slug?: string;
 }
 
 interface Props {
@@ -38,6 +60,7 @@ export function MonitorFormModal({ monitor, onClose, onSaved }: Props) {
   const descriptionId = `${baseId}-description`;
   const nameId = `${baseId}-name`;
   const urlId = `${baseId}-url`;
+  const slugId = `${baseId}-slug`;
   const customId = `${baseId}-custom-interval`;
 
   const initialInterval = monitor?.intervalSeconds ?? 30;
@@ -53,6 +76,7 @@ export function MonitorFormModal({ monitor, onClose, onSaved }: Props) {
     initialChoice === 'custom' ? String(initialInterval) : '',
   );
   const [isPublic, setIsPublic] = useState(monitor?.isPublic ?? false);
+  const [slug, setSlug] = useState(monitor?.slug ?? '');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -100,6 +124,11 @@ export function MonitorFormModal({ monitor, onClose, onSaved }: Props) {
       next.interval = 'Interval must be between 30 and 86400 seconds (30s to 24h).';
     }
 
+    const trimmedSlug = slug.trim();
+    if (trimmedSlug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(trimmedSlug)) {
+      next.slug = 'Use lowercase letters, numbers and single hyphens.';
+    }
+
     return { errors: next, intervalSeconds };
   }
 
@@ -109,18 +138,26 @@ export function MonitorFormModal({ monitor, onClose, onSaved }: Props) {
     const { errors: nextErrors, intervalSeconds } = validate();
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
-      const firstField = nextErrors.name ? nameId : nextErrors.url ? urlId : customId;
+      const firstField = nextErrors.name
+        ? nameId
+        : nextErrors.url
+          ? urlId
+          : nextErrors.slug
+            ? slugId
+            : customId;
       document.getElementById(firstField)?.focus();
       return;
     }
 
     setSubmitting(true);
     try {
+      const trimmedSlug = slug.trim();
       const payload = {
         name: name.trim(),
         url: url.trim(),
         intervalSeconds,
         isPublic,
+        slug: trimmedSlug ? trimmedSlug : null,
       };
       const saved = isEdit
         ? await api.updateMonitor(monitor.id, payload)
@@ -290,32 +327,77 @@ export function MonitorFormModal({ monitor, onClose, onSaved }: Props) {
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-4 border-t border-hairline pt-4">
-          <div className="flex flex-col">
-            <span id={`${baseId}-public-label`} className="font-label text-label-md text-ink">
-              Public monitor
-            </span>
-            <span id={`${baseId}-public-desc`} className="font-body text-body-sm text-subtle">
-              Allow this monitor on a public status page in a later release.
-            </span>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isPublic}
-            aria-labelledby={`${baseId}-public-label`}
-            aria-describedby={`${baseId}-public-desc`}
-            onClick={() => setIsPublic((value) => !value)}
-            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-state-change focus-ring ${
-              isPublic ? 'border-primary bg-primary' : 'border-hairline bg-muted'
-            }`}
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-state-change ${
-                isPublic ? 'translate-x-[18px] bg-on-primary' : 'translate-x-[3px] bg-subtle'
+        <div className="flex flex-col gap-3 border-t border-hairline pt-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-col">
+              <span id={`${baseId}-public-label`} className="font-label text-label-md text-ink">
+                Public monitor
+              </span>
+              <span id={`${baseId}-public-desc`} className="font-body text-body-sm text-subtle">
+                Publish this monitor on a public status page at /status/{slug.trim() || previewSlugFromName(name) || '…'}.
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isPublic}
+              aria-labelledby={`${baseId}-public-label`}
+              aria-describedby={`${baseId}-public-desc`}
+              onClick={() => setIsPublic((value) => !value)}
+              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-state-change focus-ring ${
+                isPublic ? 'border-primary bg-primary' : 'border-hairline bg-muted'
               }`}
-            />
-          </button>
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-state-change ${
+                  isPublic ? 'translate-x-[18px] bg-on-primary' : 'translate-x-[3px] bg-subtle'
+                }`}
+              />
+            </button>
+          </div>
+
+          {isPublic && (
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={slugId} className="font-label text-label-md text-ink">
+                Status page slug
+              </label>
+              <input
+                id={slugId}
+                type="text"
+                value={slug}
+                onChange={(event) => {
+                  setSlug(normalizeSlugInput(event.target.value));
+                  if (errors.slug) setErrors((previous) => ({ ...previous, slug: undefined }));
+                }}
+                placeholder={previewSlugFromName(name) || 'auto-generated-from-name'}
+                maxLength={128}
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={Boolean(errors.slug)}
+                aria-describedby={errors.slug ? `${slugId}-error` : `${slugId}-hint`}
+                className={`${inputClass} tabular-nums`}
+              />
+              <p id={`${slugId}-hint`} className="break-all font-body text-body-sm text-subtle">
+                {`${window.location.origin}/status/${slug.trim() || previewSlugFromName(name) || '…'}`}
+              </p>
+              {errors.slug && (
+                <p id={`${slugId}-error`} role="alert" className="font-body text-body-sm text-subtle">
+                  {errors.slug}
+                </p>
+              )}
+              {isEdit && monitor?.isPublic && monitor.slug && (
+                <Link
+                  to={`/status/${encodeURIComponent(monitor.slug)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 self-start font-label text-label-sm text-ink underline underline-offset-2 focus-ring"
+                >
+                  View current status page
+                  <ExternalLinkIcon className="h-3.5 w-3.5" />
+                </Link>
+              )}
+            </div>
+          )}
         </div>
 
         <button type="submit" disabled={submitting} className={`${buttonPrimary} mt-1 w-full py-2.5`}>

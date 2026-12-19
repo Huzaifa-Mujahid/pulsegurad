@@ -23,6 +23,9 @@ public class MonitorInsightsService(
     public const int MaxLogLimit = 200;
     public const int DefaultIncidentLimit = 20;
     public const int MaxIncidentLimit = 100;
+    public const int PublicStatusDays = 30;
+    public const int PublicStatusBucketCount = 30;
+    public const int PublicStatusIncidentLimit = 20;
 
     public async Task<MonitorOverviewResponse> GetOverviewAsync(
         Guid userId,
@@ -184,6 +187,70 @@ public class MonitorInsightsService(
             BuildBuckets(logs, cutoff, now, bucketCount),
             recentLogs,
             recentIncidents);
+    }
+
+    /// <summary>
+    /// Public status page data for one public monitor's slug (Task 6): current status, trailing
+    /// 30-day uptime/latency over successful checks only, 30 daily buckets and recent incidents.
+    /// Returns null for unknown slugs and for monitors that are not public. Never returns emails,
+    /// webhooks or other monitors.
+    /// </summary>
+    public async Task<PublicStatusResponse?> GetPublicStatusAsync(string slug, CancellationToken ct = default)
+    {
+        var normalizedSlug = slug.Trim();
+        if (normalizedSlug.Length == 0)
+        {
+            return null;
+        }
+
+        var monitor = await db.Monitors
+            .AsNoTracking()
+            .Where(m => m.IsPublic && m.Slug == normalizedSlug)
+            .Select(m => new MonitorRow(
+                m.Id, m.Name, m.Url, m.IntervalSeconds, m.Status, m.IsPublic, m.CreatedAt, m.Slug))
+            .SingleOrDefaultAsync(ct);
+
+        if (monitor is null)
+        {
+            return null;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var cutoff = now.AddDays(-PublicStatusDays);
+        var logs = (await LoadLogsAsync([monitor.Id], cutoff, ct))
+            .OrderBy(l => l.Timestamp)
+            .ToList();
+
+        var incidents = await db.Incidents
+            .AsNoTracking()
+            .Where(i => i.MonitorId == monitor.Id)
+            .ToListAsync(ct);
+
+        var recentIncidents = incidents
+            .OrderByDescending(i => i.StartedAt)
+            .Take(PublicStatusIncidentLimit)
+            .Select(i => new MonitorIncidentResponse(
+                i.Id,
+                i.StartedAt,
+                i.EndedAt,
+                i.Reason,
+                (int)Math.Max(0, ((i.EndedAt ?? now) - i.StartedAt).TotalSeconds)))
+            .ToList();
+
+        var latest = logs.Count == 0 ? null : logs[^1];
+
+        return new PublicStatusResponse(
+            monitor.Slug ?? normalizedSlug,
+            monitor.Name,
+            monitor.Url,
+            monitor.Status,
+            latest?.Timestamp,
+            UptimePercent(logs),
+            AvgLatencyMs(logs),
+            logs.Count,
+            BuildBuckets(logs, cutoff, now, PublicStatusBucketCount),
+            recentIncidents,
+            now);
     }
 
     private async Task<List<PingLog>> LoadLogsAsync(

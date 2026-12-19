@@ -19,6 +19,73 @@
 Commits for a task's branch are made with that task's owner identity (username / email) and pushed
 directly to `main`.
 
+## Task 6 — Search (DomainTrie) + public status pages (Aliyan) ✅
+
+**Branch:** `main` (direct commits: partial `87a5d00` + this completion) · **Owner:** Aliyan (`muhammadaliyanshahid` / `jimastronaut@gmail.com`)
+
+### What was done
+
+- **Backend completion:**
+  - EF Core migration `20261219190117_AddMonitorSlug` + updated snapshot: nullable `Monitors.Slug`
+    `varchar(128)` with unique index `IX_Monitors_Slug` (model and unique index were already in
+    `PulseGuardDbContext`). Apply with `dotnet ef database update --project backend-csharp`.
+  - `MonitorService`: fixed auto-generated slugs to URL-safe `zoverex-production-api` style
+    (lowercase `a-z`/`0-9`, single hyphens, max 128, no leading/trailing hyphen; fallback
+    `monitor-xxxxxxxx` when the name has no ASCII alphanumerics). Custom slugs are trimmed,
+    lowercased and validated (`1–128`, `a-z`/`0-9`/single hyphens). Collision across all monitors
+    → `400 { "error": "A monitor with slug '...' already exists." }`.
+  - `MonitorInsightsService.GetPublicStatusAsync(slug)` + `PublicStatusResponse` DTO: public-only
+    lookup (`IsPublic && Slug == slug`), trailing **30-day** window (SQLite-safe cutoff), **30**
+    equal daily buckets, uptime over all checks (2 decimals), average latency over successful
+    checks only (1 decimal), `lastCheckedAt`, recent incidents newest first (max 20 with
+    `durationSeconds`), `generatedAt`; `null` for unknown/private slugs.
+  - `Controllers/StatusController.cs`: unauthenticated `GET /api/status/{slug}`
+    (`[AllowAnonymous]`) → `200 PublicStatusResponse` or `404 { "error": "Status page not found." }`
+    for unknown/private. Never exposes emails, webhooks, alert settings or other monitors.
+  - `Controllers/MonitorsController.cs`: missing/blank `q` on search binds safely and returns `[]`.
+  - Tests: `Tests/StatusApiTests.cs` (5 tests) — public status rollup/payload, old-log exclusion,
+    successful-only latency, incident ordering/duration, no email/private/webhook leakage; private
+    and unknown slugs `404`; public monitor with no checks; slug generation/normalization/
+    collision/invalid/fallback; search auth `401`, prefix name/domain matching, case-insensitivity,
+    empty query, cross-user isolation.
+- **Frontend:**
+  - `types.ts` / `lib/api.ts`: `Monitor.slug`, `MonitorOverviewItem.slug`, optional
+    `MonitorRequest.slug`, `PublicStatus` type; `api.searchMonitors(q, signal)` (authenticated) and
+    `api.publicStatus(slug, signal)` (`auth: false`, no bearer token sent).
+  - `pages/PublicStatusPage.tsx` + public route `/status/:slug` in `App.tsx`: Stitch public status
+    layout (centered 760px column, brand header + theme toggle, status banner, service card with
+    30 daily uptime bars + tooltips + avg response/check count, incident history, "Powered by
+    PulseGuard" / UTC footer), loading skeleton, 404 state, error banner with Retry, 60-second
+    visible-tab refresh, `document.title` update.
+  - `pages/DashboardPage.tsx`: search wired to `GET /api/monitors/search?q=...` with 250 ms
+    debounce + request abort and an inline spinner; local substring filter remains as fallback while
+    loading/on failure; status filter still applies; kebab menu adds "View status page" for public
+    monitors with a slug.
+  - `components/MonitorFormModal.tsx`: optional "Status page slug" field when "Public monitor" is
+    on (lowercase URL-safe normalization, validation, auto-generated preview URL), updated public
+    toggle hint, "View current status page" link when editing a public monitor.
+  - `components/icons.tsx`: added `ExternalLinkIcon`.
+- **Docs:** `docs/API.md` (search endpoint, slug field, Public status pages section +
+  `PublicStatusResponse`, planned list), `docs/architecture.md` §9, `docs/DSA.md`, `README.md`,
+  `frontend/README.md`, this entry.
+
+### Verification
+
+```powershell
+$env:PATH = "C:\Users\ST\.dotnet10;" + $env:PATH
+dotnet test backend-csharp      # → 258 passed, 0 failed
+
+cd frontend
+npm run build                   # tsc --noEmit && vite build → passes
+```
+
+- **Not run live:** no live Supabase/PostgreSQL migration apply, browser check against a running
+  API, or live public status page visit on this machine; verified by SQLite-backed API tests,
+  TypeScript/Vite build, and migration generation.
+- Still pending from Task 9: frontend pricing/plan-limit UI (backend limits already enforced).
+
+---
+
 ## Task 8 — ML weekly reports PDF/PNG (Aimen) ✅
 
 **Branch:** `main` (direct commit) · **Owner:** Aimen (`abcdefgayman2006-ai` / `abcdefgayman2006@gmail.com`)

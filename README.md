@@ -3,8 +3,8 @@
 PulseGuard checks websites on a schedule, records latency and status, opens incidents after 3
 consecutive failures, sends alerts, and shows a live dashboard plus optional public status pages.
 
-- **Frontend:** React 18 + Vite + TypeScript + Tailwind CSS (`frontend/`) — Task 5 ✅ (Task 6/9 UI pending)
-- **Backend:** C# .NET 10 Web API + EF Core + Supabase PostgreSQL + SignalR (`backend-csharp/`) — Tasks 1–5, 7, 8 ✅ (plus Task 6/9 backend)
+- **Frontend:** React 18 + Vite + TypeScript + Tailwind CSS (`frontend/`) — Tasks 4–6 ✅ (Task 9 UI pending)
+- **Backend:** C# .NET 10 Web API + EF Core + Supabase PostgreSQL + SignalR (`backend-csharp/`) — Tasks 1–3, 5–9 ✅
 - **ML service:** Python FastAPI + Pandas/NumPy/scikit-learn/Matplotlib (`ml-python/`) — Tasks 7–8 ✅
 - **Docs:** `docs/architecture.md`, `docs/API.md`, `docs/HANDOFF.md`, `docs/DSA.md`, `docs/ML.md`, `docs/design/`
 
@@ -23,9 +23,15 @@ polling fallback), incident open/close alerts through Gmail SMTP + Discord/Slack
 non-blocking, official webhook hosts only) and the `/alerts` settings page with per-channel test
 button.
 
-Task 6 backend: monitor `slug` (globally unique, auto-generated from the name) and user-scoped
-prefix search (`GET /api/monitors/search?q=...`) via `DomainTrie`. Task 9 backend: plan limits
-enforced (`Free` 5 monitors / 300s min interval; `Pro` 50 / 30s). Task 7: Python FastAPI ML service
+Task 6: monitor `slug` (globally unique, auto-generated URL-safe from the name, migration
+`AddMonitorSlug`) and user-scoped prefix search (`GET /api/monitors/search?q=...`) via
+`DomainTrie`; unauthenticated `GET /api/status/{slug}` public status page endpoint (public
+monitors only, `404` otherwise, trailing 30-day uptime/latency, 30 daily buckets and recent
+incidents, no emails/webhooks/private monitors); frontend public `/status/:slug` page
+(status banner, 30-day uptime bars, incident history, loading/404/error states, theme toggle),
+debounced server-backed search on the dashboard with local fallback, optional custom status slug
+in the monitor form and a "View status page" menu link for public monitors. Task 9 backend: plan
+limits enforced (`Free` 5 monitors / 300s min interval; `Pro` 50 / 30s). Task 7: Python FastAPI ML service
 (`ml-python/`) with `IsolationForest` + z-score latency anomaly detection behind an internal API
 key, called by `GET /api/monitors/{id}/anomalies?hours=24`; when the service is unconfigured or
 offline the endpoint returns `available: false` and monitoring keeps working. Task 8: weekly
@@ -119,7 +125,7 @@ Invoke-RestMethod http://localhost:5080/api/monitors/overview -Headers $headers
 ## Tests
 
 ```powershell
-dotnet test backend-csharp      # → 253 passed, 0 failed
+dotnet test backend-csharp      # → 258 passed, 0 failed
 
 # ML service tests (Tasks 7-8)
 cd ml-python
@@ -139,9 +145,12 @@ rollups, query validation, 401/404 behaviour, CORS preflight, webhook host
 validation, alert settings/test/delivery (send-once, per-channel failure isolation, non-blocking
 queue), SignalR hub auth/group isolation/reconnect, Task 7 anomaly detection (fake ML client
 mapping, unavailable/failing fallback `available: false`, HTTP client auth header and camelCase
-JSON, plus Python pytest coverage of the detector) and Task 8 weekly reports (user-scoped 7-day
+JSON, plus Python pytest coverage of the detector), Task 8 weekly reports (user-scoped 7-day
 rollup, foreign/old log exclusion, PDF/PNG downloads, `400` / `503` handling, report HTTP client
-request/header/binary parsing, plus Python pytest coverage of PDF/PNG rendering). They do not need
+request/header/binary parsing, plus Python pytest coverage of PDF/PNG rendering) and Task 6
+public status pages/search (unauthenticated public endpoint payload/30-day rollups, private and
+unknown slugs `404`, no email/private data leakage, slug generation/normalization/collision,
+prefix search user isolation). They do not need
 Docker or a running Supabase project (and do not call real websites, SMTP, webhooks or the ML
 service).
 
@@ -149,7 +158,7 @@ service).
 
 ```
 backend-csharp/          .NET 10 Web API
-  Controllers/           thin REST controllers (/api/auth, /api/monitors, /api/alerts, /api/reports)
+  Controllers/           thin REST controllers (/api/auth, /api/monitors, /api/status, /api/alerts, /api/reports)
   Services/              UserService, MonitorService, MonitorInsightsService, AlertSettingsService, AlertDeliveryService, AlertQueue/AlertDispatcher, WebhookUrlValidator, MlAnomalyClient/Service, MlReportClient/WeeklyReportService, Supabase auth/JWKS services
   Contracts/             request/response DTOs + realtime event contract
   Monitoring/            MonitoringEngine, WebsiteChecker, SsrfGuard, log retention, MonitorEventPublisher
@@ -159,7 +168,7 @@ backend-csharp/          .NET 10 Web API
   Migrations/            EF Core migrations (PostgreSQL)
   Tests/                 xUnit tests (+ Tests/Monitoring, Tests/Alerts, RealtimeTests for Task 5)
 frontend/                React + Vite + TypeScript + Tailwind app
-  src/pages/             Login, Register, Dashboard, MonitorDetail, AlertSettings, NotFound
+  src/pages/             Login, Register, Dashboard, MonitorDetail, AlertSettings, PublicStatus, NotFound
   src/components/        layout, modals, latency chart, icons, shared UI
   src/lib/               API client, SignalR realtime hook, webhook validation, auth context, theme, formatting helpers
 ml-python/               FastAPI ML service: anomaly detection (Task 7) + reports (Task 8)

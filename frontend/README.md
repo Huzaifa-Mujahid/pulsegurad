@@ -37,8 +37,10 @@ The backend must allow the frontend origin via CORS: `Cors:AllowedOrigins` in
 - **`/login`** — email + password; signs in via Supabase Auth. After sign-in returns to the
   protected page you came from. Shows inline field errors and friendly errors from Supabase.
 - **`/` (dashboard)** — overview metrics (status counts, 24h uptime, average response), status
-  filter tabs with live counts, search by name/URL/host, monitor rows with 6px status dot, 30
-  uptime bars, uptime %, kebab menu (Edit / Delete), Add Monitor modal. Loading skeleton, empty
+  filter tabs with live counts, debounced server prefix search (`GET /api/monitors/search`, with
+  local substring fallback while loading/on error), monitor rows with 6px status dot, 30
+  uptime bars, uptime %, kebab menu (Edit / View status page when public / Delete), Add Monitor
+  modal (optional custom status slug when public). Loading skeleton, empty
   state, "no matches" state and error banner with Retry.
 - **`/monitors/:id`** — status, 24h average latency (+ average DNS), SSL certificate summary,
   24h uptime, SVG response-time chart (dashed baseline at `slowThresholdMs`, gaps for failed/empty
@@ -50,6 +52,13 @@ The backend must allow the frontend origin via CORS: `Cors:AllowedOrigins` in
   with `aria-invalid` + inline `role="alert"` errors; only official `discord.com` /
   `hooks.slack.com` hosts accepted), Save changes, and Send test alert (disabled while unsaved
   changes exist) showing per-channel Sent/Failed results. Linked from the Alerts sidebar nav item.
+- **`/status/:slug` (public, no auth)** — public status page matching the Stitch export: centered
+  760px column, brand + theme toggle, status banner (current monitor status + last check),
+  service card with 30-day uptime percentage, 30 daily uptime bars (tooltips with date/uptime/check
+  count) and average response/check count, incident history (newest first, resolved/ongoing with
+  duration), "Powered by PulseGuard" / UTC footer. Loading skeleton, 404 state for unknown or
+  private slugs, error banner with Retry; refreshes every 60 seconds while the tab is visible.
+  Fetches `GET /api/status/{slug}` without sending the auth token.
 - **`*`** — 404 page.
 
 Other behaviour:
@@ -110,13 +119,13 @@ frontend/
       AppLayout.tsx          sidebar (Monitors, Alerts), mobile top bar, navigation drawer
       AuthShell.tsx          centered auth card with theme toggle
       ui.tsx                 buttons, inputs, StatusDot, ErrorBanner, EmptyState, modal shell
-      icons.tsx              inline 1.5px SVG icon set (incl. bell, send) + brand mark
+      icons.tsx              inline 1.5px SVG icon set (incl. bell, send, external link) + brand mark
       LatencyChart.tsx       measured SVG latency chart with tooltip
       MonitorFormModal.tsx   create/edit monitor modal
       DeleteMonitorDialog.tsx delete confirmation
     pages/
       LoginPage.tsx, RegisterPage.tsx, DashboardPage.tsx,
-      MonitorDetailPage.tsx, AlertSettingsPage.tsx, NotFoundPage.tsx
+      MonitorDetailPage.tsx, AlertSettingsPage.tsx, PublicStatusPage.tsx, NotFoundPage.tsx
 ```
 
 ## Verification notes
@@ -126,6 +135,8 @@ frontend/
   dashboard empty/populated/filter/search states, add/edit/delete monitor, monitor detail (chart,
   tooltip, logs, incidents, 404), theme persistence, mobile navigation drawer, error banner + retry,
   `/alerts` validation/save/test results, live-status header labels, `Last latency` column.
+- Task 6 public status page/search UI verified with `npm run build`; not yet exercised in a live
+  browser against a running API + Supabase project on this machine.
 - Not yet exercised against a live Supabase project (database, Auth sign-in, real SignalR hub,
   SMTP or webhooks) on this machine; backend endpoints/hub/alerts are covered by
   `dotnet test backend-csharp`.

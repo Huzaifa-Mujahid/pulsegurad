@@ -17,6 +17,7 @@ export interface Monitor {
   status: MonitorStatus;
   isPublic: boolean;
   createdAt: string;
+  slug: string | null;
 }
 
 export interface MonitorRequest {
@@ -24,6 +25,7 @@ export interface MonitorRequest {
   url: string;
   intervalSeconds: number;
   isPublic: boolean;
+  slug?: string | null;
 }
 
 export interface UptimeBucket {
@@ -41,6 +43,7 @@ export interface MonitorOverviewItem {
   intervalSeconds: number;
   status: MonitorStatus;
   isPublic: boolean;
+  slug: string | null;
   uptimePercent: number | null;
   avgLatencyMs: number | null;
   checkCount: number;
@@ -109,6 +112,21 @@ export interface MonitorDetail {
   series: UptimeBucket[];
   logs: MonitorLog[];
   incidents: MonitorIncident[];
+}
+
+/** Public status page payload from `GET /api/status/{slug}` (unauthenticated). */
+export interface PublicStatus {
+  slug: string;
+  name: string;
+  url: string;
+  status: MonitorStatus;
+  lastCheckedAt: string | null;
+  uptimePercent: number | null;
+  avgLatencyMs: number | null;
+  checkCount: number;
+  buckets: UptimeBucket[];
+  incidents: MonitorIncident[];
+  generatedAt: string;
 }
 
 export interface AlertSettings {

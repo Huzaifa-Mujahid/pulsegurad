@@ -5,6 +5,7 @@ import type {
   MonitorDetail,
   MonitorOverview,
   MonitorRequest,
+  PublicStatus,
   UpdateAlertSettingsRequest,
   User,
 } from '../types';
@@ -179,6 +180,18 @@ export const api = {
 
   createMonitor(body: MonitorRequest): Promise<Monitor> {
     return request<Monitor>('/api/monitors', { method: 'POST', body });
+  },
+
+  searchMonitors(q: string, signal?: AbortSignal): Promise<Monitor[]> {
+    return request<Monitor[]>(`/api/monitors/search?q=${encodeURIComponent(q)}`, { signal });
+  },
+
+  /** Public status page data; no bearer token is sent even when the visitor is signed in. */
+  publicStatus(slug: string, signal?: AbortSignal): Promise<PublicStatus> {
+    return request<PublicStatus>(`/api/status/${encodeURIComponent(slug)}`, {
+      auth: false,
+      signal,
+    });
   },
 
   updateMonitor(id: string, body: MonitorRequest): Promise<Monitor> {

@@ -163,7 +163,25 @@ The service detects unusual latency. It does not predict crashes.
 
 ## 9. Public status pages
 
-`/status/{slug}` shows current status, 30-day uptime and recent incidents for monitors marked public. It never exposes emails, webhooks or private monitors. Without a purchased domain the address is `your-app.vercel.app/status/{slug}`.
+Implemented in Task 6:
+
+- **Data:** `Monitors.Slug` (nullable `varchar(128)` + unique index, migration `AddMonitorSlug`).
+  Every monitor gets a globally unique URL-safe slug: supplied `slug` is normalized lowercase and
+  validated (`a-z`, `0-9`, single hyphens, no leading/trailing hyphen); otherwise it is generated
+  from the monitor name (`Zoverex Production API` → `zoverex-production-api`). A collision returns
+  `400 { "error": "A monitor with slug '...' already exists." }`.
+- **API:** `GET /api/status/{slug}` is unauthenticated and returns `PublicStatusResponse` only when
+  the monitor has `isPublic = true`; unknown slugs and private monitors return the same `404`
+  (`{ "error": "Status page not found." }`). It exposes the public monitor's name/URL/current
+  status, trailing 30-day uptime (all checks) and average latency (successful checks only), 30
+  daily buckets, recent incidents (newest first, max 20) and `generatedAt`. It never exposes owner
+  emails, webhooks, alert settings or private monitors.
+- **Frontend:** public `/status/:slug` page (centered 760px layout, brand header + theme toggle,
+  status banner, 30-day uptime bars, incident history, "Powered by PulseGuard" / UTC footer) with
+  loading skeleton, 404 and error/retry states; polls every 60 seconds while visible. The monitor
+  form accepts an optional custom slug when "Public monitor" is on, and the dashboard monitor
+  menu links to the public page when the monitor is public.
+- Without a purchased domain the address is `your-app.vercel.app/status/{slug}`.
 
 ## 10. Plans and limits
 
