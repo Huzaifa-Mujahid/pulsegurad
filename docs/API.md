@@ -1,4 +1,4 @@
-# PulseGuard — Backend API (Tasks 1–7 + Supabase)
+# PulseGuard — Backend API (Tasks 1–8 + Supabase)
 
 > Every endpoint is under `/api`. JSON bodies use **camelCase**. All timestamps are **UTC**
 > (ISO-8601, e.g. `2026-12-16T10:15:30.1234567+00:00`).
@@ -6,8 +6,8 @@
 > Task 4 added the dashboard/detail read endpoints and CORS for the React frontend; Task 5 added
 > alert settings/test endpoints, incident alerts (Gmail SMTP, Discord, Slack) and the SignalR hub;
 > Task 6 added monitor search (DomainTrie) and the monitor `slug`; Task 7 added ML latency anomaly
-> detection via the internal Python service. Supabase Auth replaced local register/login/password
-> storage (see Auth below).
+> detection via the internal Python service; Task 8 added weekly PDF/PNG reports rendered by the
+> same ML service. Supabase Auth replaced local register/login/password storage (see Auth below).
 
 ## Conventions
 
@@ -442,6 +442,51 @@ service with the internal API key and maps the result to `MonitorAnomaliesRespon
 
 ---
 
+## Reports 🔒 (Task 8)
+
+### `GET /api/reports/weekly`
+Downloads a weekly uptime and response-time report for the logged-in user's monitors, rendered by
+the internal Python ML service (Matplotlib) from a user-scoped weekly rollup. The report covers
+the trailing **7 UTC calendar days including today** (`weekStart` = midnight UTC 6 days ago,
+`weekEnd`/`generatedAt` = request time). Foreign monitors/logs and checks outside the window are
+never included.
+
+| Query | Default | Rules |
+|---|---|---|
+| `format` | `pdf` | `pdf` or `png` (case-insensitive, trimmed) |
+
+**200 OK** — binary file download (not JSON):
+
+| `format` | `Content-Type` | `Content-Disposition` |
+|---|---|---|
+| `pdf` | `application/pdf` | `attachment; filename="pulseguard-weekly-report-YYYY-MM-DD.pdf"` |
+| `png` | `image/png` | `attachment; filename="pulseguard-weekly-report-YYYY-MM-DD.png"` |
+
+- **PDF:** a summary page (monitor/uptime/average-response/total-checks stats, aggregate daily
+  uptime bars, aggregate daily average response-time line, monitor table) followed by one page per
+  monitor with its own daily charts.
+- **PNG:** the summary page as a single image.
+- Rollup values: uptime counts every check (2 decimals), average response time averages
+  **successful** checks only (1 decimal), both `null` when there are no checks/successes; each
+  monitor has 7 daily entries (UTC `yyyy-MM-dd`, `checkCount`, `successCount`, `uptimePercent`,
+  `avgLatencyMs`). Missing days have `checkCount: 0` and `null` metrics. Reports are available to
+  any authenticated plan.
+
+| Status | Meaning |
+|---|---|
+| `200 OK` | PDF or PNG file bytes |
+| `400 Bad Request` | `format` is not `pdf` or `png` (`{ "error": "format must be pdf or png." }`) |
+| `401 Unauthorized` | Missing/invalid/expired token |
+| `503 Service Unavailable` | ML service unconfigured/offline/failed (`{ "error": "Weekly reports are unavailable right now. Try again in a moment." }`) |
+
+> Unlike the anomaly endpoint (which returns `200` with `available: false`), a report is a binary
+> file response and cannot carry a fallback flag, so an unavailable ML service returns `503` with
+> the standard error shape. The ML call has a **20 second** default timeout
+> (`Ml__ReportTimeoutSeconds`, max 120), no retries and failures are logged without the internal
+> key. Monitoring and other endpoints are unaffected.
+
+---
+
 ## Alerts 🔒 (Task 5)
 
 All alert endpoints require a valid JWT and operate on the logged-in user's own settings only.
@@ -534,5 +579,4 @@ results. It does not change monitoring state.
 
 - Task 6: `GET /api/monitors/search?q=...` is implemented (user-scoped, auth required); the public
   `GET /api/status/{slug}` route is still pending (`MonitorService.GetPublicBySlugAsync` exists).
-- Task 8: weekly reports via the backend, e.g. `GET /api/reports/weekly?format=pdf|png`.
 - Task 9: frontend pricing/plan-limit UI (backend plan limits are already enforced).

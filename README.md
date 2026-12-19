@@ -4,8 +4,8 @@ PulseGuard checks websites on a schedule, records latency and status, opens inci
 consecutive failures, sends alerts, and shows a live dashboard plus optional public status pages.
 
 - **Frontend:** React 18 + Vite + TypeScript + Tailwind CSS (`frontend/`) — Task 5 ✅ (Task 6/9 UI pending)
-- **Backend:** C# .NET 10 Web API + EF Core + Supabase PostgreSQL + SignalR (`backend-csharp/`) — Tasks 1–5, 7 ✅ (plus Task 6/9 backend)
-- **ML service:** Python FastAPI + Pandas/NumPy/scikit-learn/Matplotlib (`ml-python/`) — Task 7 ✅ (reports Task 8 pending)
+- **Backend:** C# .NET 10 Web API + EF Core + Supabase PostgreSQL + SignalR (`backend-csharp/`) — Tasks 1–5, 7, 8 ✅ (plus Task 6/9 backend)
+- **ML service:** Python FastAPI + Pandas/NumPy/scikit-learn/Matplotlib (`ml-python/`) — Tasks 7–8 ✅
 - **Docs:** `docs/architecture.md`, `docs/API.md`, `docs/HANDOFF.md`, `docs/DSA.md`, `docs/ML.md`, `docs/design/`
 
 ## Current status
@@ -28,7 +28,10 @@ prefix search (`GET /api/monitors/search?q=...`) via `DomainTrie`. Task 9 backen
 enforced (`Free` 5 monitors / 300s min interval; `Pro` 50 / 30s). Task 7: Python FastAPI ML service
 (`ml-python/`) with `IsolationForest` + z-score latency anomaly detection behind an internal API
 key, called by `GET /api/monitors/{id}/anomalies?hours=24`; when the service is unconfigured or
-offline the endpoint returns `available: false` and monitoring keeps working. See `docs/HANDOFF.md`,
+offline the endpoint returns `available: false` and monitoring keeps working. Task 8: weekly
+uptime and response-time reports rendered by the same Python service (Matplotlib → PDF/PNG) via
+`GET /api/reports/weekly?format=pdf|png` (user-scoped, trailing 7 UTC days including today,
+`503 { "error": "..." }` when the ML service is unavailable). See `docs/HANDOFF.md`,
 `docs/API.md`, `docs/DSA.md`, `docs/ML.md`, and `docs/architecture.md`.
 
 Alert env vars (optional; blank = email alerts skipped): `Gmail__Email`, `Gmail__AppPassword`.
@@ -96,10 +99,12 @@ $env:ML_INTERNAL_API_KEY = "change-me-internal-key"   # same value in the API pr
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-The API finds it via `ML_SERVICE_URL` (default `http://localhost:8000`) and the shared
-`ML_INTERNAL_API_KEY` (or `Ml__ServiceUrl` / `Ml__InternalApiKey`). Leave the key blank to disable
-anomaly detection; `GET /api/monitors/{id}/anomalies` then returns `available: false` and nothing
-else changes. The ML service is internal-only — never expose it publicly. See `docs/ML.md`.
+The API finds it via `ML_SERVICE_URL` (e.g. `http://localhost:8000`, as in `.env.example`) and the
+shared `ML_INTERNAL_API_KEY` (or `Ml__ServiceUrl` / `Ml__InternalApiKey`). Leave the key blank to
+disable the ML features; `GET /api/monitors/{id}/anomalies` then returns `available: false`,
+`GET /api/reports/weekly` returns `503` and nothing else changes. Optional timeouts:
+`Ml__TimeoutSeconds` (default 5s for anomalies) and `Ml__ReportTimeoutSeconds` (default 20s for
+reports). The ML service is internal-only — never expose it publicly. See `docs/ML.md`.
 
 Quick smoke test (use a Supabase access token as the Bearer token; the frontend signs in via Supabase):
 
@@ -114,11 +119,11 @@ Invoke-RestMethod http://localhost:5080/api/monitors/overview -Headers $headers
 ## Tests
 
 ```powershell
-dotnet test backend-csharp      # → 235 passed, 0 failed
+dotnet test backend-csharp      # → 253 passed, 0 failed
 
-# ML service tests (Task 7)
+# ML service tests (Tasks 7-8)
 cd ml-python
-python -m pytest -q             # → 10 passed
+python -m pytest -q             # → 16 passed
 
 # Frontend typecheck + production build
 cd frontend
@@ -132,17 +137,20 @@ per-user isolation, validation, the EF model/migrations (no local password colum
 structures, incidents, SSRF blocking, concurrency limiting, log retention, the dashboard/detail
 rollups, query validation, 401/404 behaviour, CORS preflight, webhook host
 validation, alert settings/test/delivery (send-once, per-channel failure isolation, non-blocking
-queue), SignalR hub auth/group isolation/reconnect over long polling and Task 7 anomaly detection
-(fake ML client mapping, unavailable/failing fallback `available: false`, HTTP client auth header
-and camelCase JSON, plus Python pytest coverage of the detector). They do not need Docker or a
-running Supabase project (and do not call real websites, SMTP, webhooks or the ML service).
+queue), SignalR hub auth/group isolation/reconnect, Task 7 anomaly detection (fake ML client
+mapping, unavailable/failing fallback `available: false`, HTTP client auth header and camelCase
+JSON, plus Python pytest coverage of the detector) and Task 8 weekly reports (user-scoped 7-day
+rollup, foreign/old log exclusion, PDF/PNG downloads, `400` / `503` handling, report HTTP client
+request/header/binary parsing, plus Python pytest coverage of PDF/PNG rendering). They do not need
+Docker or a running Supabase project (and do not call real websites, SMTP, webhooks or the ML
+service).
 
 ## Project layout
 
 ```
 backend-csharp/          .NET 10 Web API
-  Controllers/           thin REST controllers (/api/auth, /api/monitors, /api/alerts)
-  Services/              UserService, MonitorService, MonitorInsightsService, AlertSettingsService, AlertDeliveryService, AlertQueue/AlertDispatcher, WebhookUrlValidator, Supabase auth/JWKS services
+  Controllers/           thin REST controllers (/api/auth, /api/monitors, /api/alerts, /api/reports)
+  Services/              UserService, MonitorService, MonitorInsightsService, AlertSettingsService, AlertDeliveryService, AlertQueue/AlertDispatcher, WebhookUrlValidator, MlAnomalyClient/Service, MlReportClient/WeeklyReportService, Supabase auth/JWKS services
   Contracts/             request/response DTOs + realtime event contract
   Monitoring/            MonitoringEngine, WebsiteChecker, SsrfGuard, log retention, MonitorEventPublisher
   Hubs/                  MonitorHub (/hubs/monitors, per-user SignalR groups)

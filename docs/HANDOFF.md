@@ -19,6 +19,49 @@
 Commits for a task's branch are made with that task's owner identity (username / email) and pushed
 directly to `main`.
 
+## Task 8 — ML weekly reports PDF/PNG (Aimen) ✅
+
+**Branch:** `main` (direct commit) · **Owner:** Aimen (`abcdefgayman2006-ai` / `abcdefgayman2006@gmail.com`)
+
+### What was done
+
+- **Python FastAPI service (`ml-python/`):**
+  - `app/schemas.py`: `ReportDaily`, `ReportMonitor`, `WeeklyReportRequest` camelCase models (`format` = `"pdf"|"png"` default `"pdf"`, `weekStart`, `weekEnd`, `generatedAt`, `monitors[{id, name, url, checkCount, successCount, failureCount, uptimePercent, avgLatencyMs, daily[...]}]`).
+  - `app/reports.py`: Matplotlib renderer using explicit `Figure` objects (`FigureCanvasAgg` / `PdfPages`, no pyplot state), monochrome PulseGuard palette, DejaVu Sans. Summary page: header/week range/generated time, 4 stats (monitors/uptime/average response/total checks), aggregate daily uptime bars, aggregate daily response-time line (Pandas aggregation with latency weighted by successful checks), monitor table capped at 10 rows with `+ N more` note, empty-state handling. PDF = summary page + one stats/charts page per monitor; PNG = summary page at 150 DPI.
+  - `app/main.py`: `POST /reports/weekly` with same `X-Internal-Api-Key` fail-closed check (`401` missing/wrong, `503` `ML_INTERNAL_API_KEY` unset); returns binary bytes with `application/pdf` or `image/png` and `Content-Disposition: attachment; filename="pulseguard-weekly-report.{pdf|png}"`; invalid payload/format → `422`.
+  - `requirements.txt`: added `matplotlib>=3.8`. `tests/test_reports.py`: 6 tests (auth/503, missing+wrong key, default PDF, PNG, empty monitors + sparse/null daily metrics, 422 validation); `.env.example`/`ml-python/README.md` updated.
+- **C# backend:**
+  - `Services/MlOptions.cs`: `ReportTimeoutSeconds` (default **20**, max **120**) + `ReportTimeout` clamp.
+  - `Services/MlReportClient.cs` + `IMlReportClient`: named HttpClient `"MlReports"`, `POST {ServiceUrl}/reports/weekly` with `X-Internal-Api-Key`, camelCase JSON, reads binary body + response content type (fallback by requested format); unconfigured/non-2xx/empty body/timeout/HTTP error → `null`; caller cancellation propagates; key never logged.
+  - `Services/WeeklyReportService.cs`: user-scoped monitors ordered oldest-first (max 200), trailing **7 UTC calendar days including today** (`weekStart` = 00:00 UTC six days ago, `weekEnd`/`generatedAt` = now), SQLite-safe `FromSqlInterpolated` cutoff + in-memory `[weekStart, now]` recheck; per-monitor totals + 7 daily rows; uptime = all checks (2 decimals), avg latency = successful checks only (1 decimal), `null` when none; excludes foreign monitors/logs and out-of-window checks.
+  - `Controllers/ReportsController.cs`: `GET /api/reports/weekly?format=pdf|png` (`[Authorize]`, default `pdf`, trimmed/case-insensitive, invalid → `400 { "error": "format must be pdf or png." }`); returns `File(...)` with attachment filename `pulseguard-weekly-report-YYYY-MM-DD.{ext}`; ML unavailable/failure → `503 { "error": "Weekly reports are unavailable right now. Try again in a moment." }`.
+  - `Program.cs`: registers `"MlReports"` named HttpClient with `MlOptions.ReportTimeout`, `IMlReportClient`, `WeeklyReportService`. Reports are available to any authenticated plan.
+  - Tests: `Tests/ReportApiTestFactory.cs`, `RecordingMlReportClient` in `Tests/Fakes.cs`, `Tests/ReportApiTests.cs` (9 cases: default PDF + user-scoped rollup values/day buckets/old-log & foreign-user exclusion, PNG case-insensitive, empty monitor list, invalid formats `400`, unavailable `503`, throwing client `503`, empty body `503`, auth `401`), `Tests/MlReportClientTests.cs` (9 cases: unconfigured no HTTP, request/key/camelCase JSON/binary parse, missing content-type fallback, non-2xx, empty body, HTTP failure, timeout, caller cancellation, timeout clamp).
+- **Docs:** `docs/API.md` (Reports section + header, planned list updated), `docs/ML.md` (Task 8 endpoint/rendering/backend/tests), `docs/architecture.md` §8, `README.md`, `ml-python/README.md`, `.env.example` (ML section + `Ml__ReportTimeoutSeconds`), this entry.
+
+### Verification
+
+```powershell
+cd ml-python
+python -m pytest -q            # → 16 passed
+
+cd ..
+$env:PATH = "C:\Users\ST\.dotnet10;" + $env:PATH
+dotnet test backend-csharp     # → 253 passed, 0 failed
+```
+
+- **Not run live:** no end-to-end uvicorn + C# API call was exercised (backend tests use fake `IMlReportClient`; Python tests use FastAPI `TestClient` rendering real PDF/PNG bytes); Docker/Supabase/SMTP remain unavailable locally. The real HTTP client is covered by stub-handler unit tests.
+- Behavior detail: empty `?format=` binds as the default `pdf` (same as omitting it); unknown formats (`csv`, `jpg`, ...) return `400`.
+- Unavailable ML for reports returns `503` with `{ "error": "..." }` (binary download cannot carry an `available: false` flag like the anomaly JSON endpoint).
+
+### Notes for the next person
+
+- Still pending from Task 6: public `GET /api/status/{slug}` route (`MonitorService.GetPublicBySlugAsync` exists), EF migration for `Monitors.Slug`, and frontend status page/search UI.
+- Still pending from Task 9: frontend pricing/plan UI (backend limits already enforced).
+- Anomaly **alerts** (email/Discord/Slack on anomaly) and periodic background scanning are not wired yet; plan table reserves anomaly alerts for Pro.
+
+---
+
 ## Task 7 — ML anomaly detection (Abdullah) ✅
 
 **Branch:** `main` (direct commit) · **Owner:** Abdullah (`imabdullah-dev` / `imabdullahzahid1@gmail.com`)

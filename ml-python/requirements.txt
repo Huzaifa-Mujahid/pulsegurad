@@ -6,6 +6,7 @@ pandas>=2.2
 numpy>=1.26
 scikit-learn>=1.5
 pydantic>=2.7
+matplotlib>=3.8
 
 # Tests only.
 pytest>=8

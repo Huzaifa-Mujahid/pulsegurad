@@ -180,6 +180,44 @@ internal sealed class RecordingMlAnomalyClient : IMlAnomalyClient
     }
 }
 
+internal sealed class RecordingMlReportClient : IMlReportClient
+{
+    private readonly object _sync = new();
+    private readonly List<MlWeeklyReportRequest> _requests = [];
+
+    public MlReportFile? Response { get; set; }
+
+    public Exception? ThrowWith { get; set; }
+
+    public IReadOnlyList<MlWeeklyReportRequest> Requests
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _requests.ToList();
+            }
+        }
+    }
+
+    public Task<MlReportFile?> RenderWeeklyReportAsync(
+        MlWeeklyReportRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        lock (_sync)
+        {
+            _requests.Add(request);
+        }
+
+        if (ThrowWith is not null)
+        {
+            throw ThrowWith;
+        }
+
+        return Task.FromResult(Response);
+    }
+}
+
 internal sealed class FakeWebhookAlertSender : IAlertWebhookSender
 {
     private readonly object _sync = new();

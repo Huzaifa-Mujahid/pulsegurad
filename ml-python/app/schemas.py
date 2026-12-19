@@ -64,3 +64,37 @@ class DetectResponse(CamelModel):
     anomaly_count: int = Field(alias="anomalyCount")
     baseline: BaselineOut
     anomalies: list[AnomalyOut]
+
+
+class ReportDaily(CamelModel):
+    """One UTC calendar day inside a weekly report."""
+
+    date: str = Field(min_length=10, max_length=10)
+    check_count: int = Field(alias="checkCount", ge=0)
+    success_count: int = Field(alias="successCount", ge=0)
+    uptime_percent: float | None = Field(default=None, alias="uptimePercent")
+    avg_latency_ms: float | None = Field(default=None, alias="avgLatencyMs")
+
+
+class ReportMonitor(CamelModel):
+    """One monitor's weekly rollup (successful latencies only for response time)."""
+
+    id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=120)
+    url: str = Field(min_length=1, max_length=2048)
+    check_count: int = Field(alias="checkCount", ge=0)
+    success_count: int = Field(alias="successCount", ge=0)
+    failure_count: int = Field(alias="failureCount", ge=0)
+    uptime_percent: float | None = Field(default=None, alias="uptimePercent")
+    avg_latency_ms: float | None = Field(default=None, alias="avgLatencyMs")
+    daily: list[ReportDaily] = Field(default_factory=list, max_length=31)
+
+
+class WeeklyReportRequest(CamelModel):
+    """Payload for POST /reports/weekly (rendered to PDF or PNG)."""
+
+    report_format: Literal["pdf", "png"] = Field(default="pdf", alias="format")
+    week_start: datetime = Field(alias="weekStart")
+    week_end: datetime = Field(alias="weekEnd")
+    generated_at: datetime = Field(alias="generatedAt")
+    monitors: list[ReportMonitor] = Field(default_factory=list, max_length=200)

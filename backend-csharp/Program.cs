@@ -86,6 +86,14 @@ builder.Services.AddHttpClient(MlAnomalyClient.HttpClientName, (serviceProvider,
 });
 builder.Services.AddSingleton<IMlAnomalyClient, MlAnomalyClient>();
 
+// ML weekly reports (Task 8): same Python service, longer timeout for Matplotlib rendering.
+builder.Services.AddHttpClient(MlReportClient.HttpClientName, (serviceProvider, client) =>
+{
+    client.Timeout = serviceProvider.GetRequiredService<IOptions<MlOptions>>().Value.ReportTimeout;
+});
+builder.Services.AddSingleton<IMlReportClient, MlReportClient>();
+builder.Services.AddScoped<WeeklyReportService>();
+
 // Real-time live check updates (Task 5): SignalR hub, per-user groups, camelCase JSON.
 builder.Services.AddSingleton<DomainTrie>();
 builder.Services.AddSignalR()

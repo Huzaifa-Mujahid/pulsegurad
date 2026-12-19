@@ -126,10 +126,10 @@ The C# backend calls the FastAPI service for anomaly queries and report requests
 - **Anomaly detection:** clean latency data with Pandas and NumPy, then score it with `IsolationForest`. A minimum amount of data per monitor is required, and results are compared with a z-score baseline in `docs/ML.md`.
 - **Reports:** Matplotlib creates weekly uptime and response-time charts as PDF or PNG (Task 8).
 - The service is not public. Requests need an internal API key (`X-Internal-Api-Key`); an unset key on the service fails closed with `503`, a missing/wrong key is `401`.
-- If it is offline, monitoring and alerts continue without anomaly warnings.
+- If it is offline, monitoring and alerts continue; anomaly requests report `available: false` and weekly report requests return a safe `503`.
 
-**Current state (Task 7, `ml-python/`):** `GET /health` (no key) and `POST /anomalies/detect`
-(`X-Internal-Api-Key`) are implemented. The detector keeps `success = true` latencies, requires at
+**Current state (Tasks 7–8, `ml-python/`):** `GET /health` (no key), `POST /anomalies/detect` and
+`POST /reports/weekly` (`X-Internal-Api-Key`; unset server key fails closed with `503`). The detector keeps `success = true` latencies, requires at
 least 20 successful samples per monitor, fits `IsolationForest` (`n_estimators=100`,
 `random_state=42`, `contamination="auto"`) and compares with a population z-score baseline
 (default 3σ). z-score outliers are always reported; IsolationForest-only outliers must also reach
@@ -144,6 +144,20 @@ with `Ml:ServiceUrl` / `Ml:InternalApiKey` (or raw env `ML_SERVICE_URL` / `ML_IN
 `200 OK` with `available: false` and a message — a failing ML service never breaks monitoring or
 other endpoints. The internal key is never logged. Details, request/response examples and the
 algorithm live in `docs/ML.md`.
+
+Weekly reports: `GET /api/reports/weekly?format=pdf|png` (auth required, `format` defaults to
+`pdf` and is case-insensitive; invalid values → `400`). `WeeklyReportService` builds a user-scoped
+rollup of the trailing 7 UTC days including today (7 daily buckets per monitor, uptime over all
+checks with 2 decimals, average response time over successful checks only with 1 decimal; foreign
+monitors/logs and checks outside the window are excluded). `MlReportClient` posts the camelCase
+rollup to `POST /reports/weekly` on the Python service with the internal key and a longer
+`Ml:ReportTimeoutSeconds` (default 20s, max 120s; no retries). The service renders with
+Matplotlib: a monochrome summary page (metrics, aggregate daily uptime bars, aggregate daily
+response-time line, monitor table) plus one page per monitor in PDF, or the summary page as PNG.
+The endpoint streams the file (`application/pdf` / `image/png`, attachment filename
+`pulseguard-weekly-report-YYYY-MM-DD.{ext}`); if the ML service is unconfigured, offline, times
+out or returns an empty/failed response it answers `503 Service Unavailable` with
+`{ "error": "..." }`. Reports are available to any authenticated plan.
 
 The service detects unusual latency. It does not predict crashes.
 
