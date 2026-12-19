@@ -1,11 +1,13 @@
-# PulseGuard — Backend API (Tasks 1–5 + Supabase)
+# PulseGuard — Backend API (Tasks 1–7 + Supabase)
 
 > Every endpoint is under `/api`. JSON bodies use **camelCase**. All timestamps are **UTC**
 > (ISO-8601, e.g. `2026-12-16T10:15:30.1234567+00:00`).
 > Enums (`plan`, `status`) are serialized as **strings**. Task 3 added the monitoring engine;
 > Task 4 added the dashboard/detail read endpoints and CORS for the React frontend; Task 5 added
-> alert settings/test endpoints, incident alerts (Gmail SMTP, Discord, Slack) and the SignalR hub.
-> Supabase Auth replaced local register/login/password storage (see Auth below).
+> alert settings/test endpoints, incident alerts (Gmail SMTP, Discord, Slack) and the SignalR hub;
+> Task 6 added monitor search (DomainTrie) and the monitor `slug`; Task 7 added ML latency anomaly
+> detection via the internal Python service. Supabase Auth replaced local register/login/password
+> storage (see Auth below).
 
 ## Conventions
 
@@ -54,7 +56,8 @@
   "intervalSeconds": 60,
   "status": "Pending",
   "isPublic": false,
-  "createdAt": "2026-12-16T10:20:00.0000000+00:00"
+  "createdAt": "2026-12-16T10:20:00.0000000+00:00",
+  "slug": "zoverex-production-api"
 }
 ```
 
@@ -177,6 +180,46 @@
   "incidents": ["...MonitorIncidentResponse[]"]
 }
 ```
+
+**AnomalyBaseline** / **LatencyAnomaly** / **MonitorAnomaliesResponse** (Task 7)
+```json
+{
+  "monitorId": "8b1d2c3e-4f5a-6b7c-8d9e-0f1a2b3c4d5e",
+  "hours": 24,
+  "available": true,
+  "message": null,
+  "sufficientData": true,
+  "method": "IsolationForest + z-score",
+  "totalPoints": 120,
+  "anomalyCount": 1,
+  "baseline": {
+    "count": 120,
+    "meanMs": 157.2,
+    "stdDevMs": 18.4,
+    "medianMs": 154.0,
+    "p95Ms": 188.0
+  },
+  "anomalies": [
+    {
+      "timestamp": "2026-12-17T15:29:00.0000000+00:00",
+      "latencyMs": 950.0,
+      "score": 0.21,
+      "zScore": 43.09,
+      "flaggedBy": "both",
+      "reason": "Latency 950 ms is 43.09σ from the baseline mean of 157 ms."
+    }
+  ]
+}
+```
+- `available: false` means the ML service is unconfigured/offline; the endpoint still returns
+  `200 OK` with a human-readable `message`, `baseline: null` and `anomalies: []`, so the dashboard
+  keeps working.
+- `sufficientData` is `false` until the monitor has at least **20 successful checks** in the window;
+  the model is not allowed to report anomalies before that.
+- `totalPoints` / `baseline` use **successful** checks only (failed checks are not response
+  latencies). `baseline.stdDevMs` is the population standard deviation.
+- `flaggedBy` is `"both"`, `"isolation_forest"` or `"z_score"`. `score` is the IsolationForest
+  anomaly score (higher = more unusual). See `docs/ML.md` for the full algorithm.
 
 **AlertSettingsResponse** (Task 5)
 ```json
@@ -377,6 +420,26 @@ recent check `logs` (newest first) and `incidents` (newest first with computed `
 > and chart latency values only average **successful** checks (timeouts do not skew them). Every
 > query is scoped to the logged-in user.
 
+### `GET /api/monitors/{id}/anomalies` 🔒 (Task 7)
+Asks the internal Python ML service for latency anomalies in the monitor's recent checks. The
+backend loads the user-scoped logs (at most the newest 5,000 checks in the window), calls the ML
+service with the internal API key and maps the result to `MonitorAnomaliesResponse`.
+
+| Query | Default | Rules |
+|---|---|---|
+| `hours` | `24` | `1`–`720` (30 days) |
+
+| Status | Meaning |
+|---|---|
+| `200 OK` | `MonitorAnomaliesResponse`; `available: false` when the ML service is unconfigured/offline |
+| `400 Bad Request` | `hours` out of range or not an integer |
+| `401 Unauthorized` | Missing/invalid/expired token |
+| `404 Not Found` | Monitor does not exist **or** belongs to another user |
+
+> The ML call has a **5 second** timeout (`Ml__TimeoutSeconds`), no retries and all failures are
+> swallowed into `available: false`; anomaly detection can never break monitoring or other
+> endpoints. The internal API key is never logged or returned.
+
 ---
 
 ## Alerts 🔒 (Task 5)
@@ -469,5 +532,7 @@ results. It does not change monitoring state.
 
 ## Planned endpoints (later tasks, not implemented yet)
 
-- Task 6: `GET /api/monitors/search?q=...`, public `GET /api/status/{slug}`.
-- Task 7–8: ML anomaly endpoints via backend, `GET /api/reports/weekly?format=pdf|png`.
+- Task 6: `GET /api/monitors/search?q=...` is implemented (user-scoped, auth required); the public
+  `GET /api/status/{slug}` route is still pending (`MonitorService.GetPublicBySlugAsync` exists).
+- Task 8: weekly reports via the backend, e.g. `GET /api/reports/weekly?format=pdf|png`.
+- Task 9: frontend pricing/plan-limit UI (backend plan limits are already enforced).

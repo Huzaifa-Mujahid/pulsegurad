@@ -60,8 +60,31 @@ builder.Services.AddSingleton<SupabaseJwksConfigurationManager>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<MonitorService>();
 builder.Services.AddScoped<MonitorInsightsService>();
+builder.Services.AddScoped<MlAnomalyService>();
 builder.Services.AddScoped<AlertSettingsService>();
 builder.Services.AddScoped<AlertDeliveryService>();
+
+// ML service (Task 7): optional internal FastAPI service. Raw env vars ML_SERVICE_URL /
+// ML_INTERNAL_API_KEY are accepted in addition to the Ml:ServiceUrl / Ml:InternalApiKey section.
+builder.Services.AddOptions<MlOptions>()
+    .Configure<IConfiguration>((options, configuration) =>
+    {
+        configuration.GetSection(MlOptions.SectionName).Bind(options);
+        if (string.IsNullOrWhiteSpace(options.ServiceUrl))
+        {
+            options.ServiceUrl = configuration["ML_SERVICE_URL"] ?? string.Empty;
+        }
+
+        if (string.IsNullOrWhiteSpace(options.InternalApiKey))
+        {
+            options.InternalApiKey = configuration["ML_INTERNAL_API_KEY"] ?? string.Empty;
+        }
+    });
+builder.Services.AddHttpClient(MlAnomalyClient.HttpClientName, (serviceProvider, client) =>
+{
+    client.Timeout = serviceProvider.GetRequiredService<IOptions<MlOptions>>().Value.Timeout;
+});
+builder.Services.AddSingleton<IMlAnomalyClient, MlAnomalyClient>();
 
 // Real-time live check updates (Task 5): SignalR hub, per-user groups, camelCase JSON.
 builder.Services.AddSingleton<DomainTrie>();

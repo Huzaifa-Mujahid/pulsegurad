@@ -275,7 +275,8 @@ public class MonitorInsightsApiTests : IClassFixture<TestWebAppFactory>
         var (token, _) = await ApiTestHelpers.CreateUserAsync(
             _factory.CreateClient(), ApiTestHelpers.UniqueEmail("bad-detail"));
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
-        var monitorId = await CreateMonitorAsync(client, "Bad query target");
+        // Slugs are globally unique (public status pages), so each theory row needs its own name.
+        var monitorId = await CreateMonitorAsync(client, $"Bad query target {Guid.NewGuid():N}");
 
         var response = await client.GetAsync($"/api/monitors/{monitorId}/detail?{query}");
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

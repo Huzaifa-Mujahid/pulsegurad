@@ -11,7 +11,9 @@ namespace PulseGuard.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/monitors")]
-public class MonitorInsightsController(MonitorInsightsService insightsService) : ControllerBase
+public class MonitorInsightsController(
+    MonitorInsightsService insightsService,
+    MlAnomalyService anomalyService) : ControllerBase
 {
     /// <summary>Dashboard rollup: status counts, uptime, average latency and per-monitor 24h bars.</summary>
     [HttpGet("overview")]
@@ -74,6 +76,39 @@ public class MonitorInsightsController(MonitorInsightsService insightsService) :
             userId.Value, id, hours, buckets, logLimit, incidentLimit, ct);
 
         return detail is null ? NotFound(new { error = "Monitor not found." }) : Ok(detail);
+    }
+
+    /// <summary>
+    /// Latency anomalies detected by the Python ML service (Task 7) for one monitor. Returns
+    /// <c>available: false</c> with 200 OK when the ML service is unconfigured or offline; 404 for
+    /// monitors owned by another user.
+    /// </summary>
+    [HttpGet("{id:guid}/anomalies")]
+    [ProducesResponseType(typeof(MonitorAnomaliesResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Anomalies(
+        Guid id,
+        [FromQuery] int hours = MlAnomalyService.DefaultHours,
+        CancellationToken ct = default)
+    {
+        var userId = User.GetUserId();
+        if (userId is null)
+        {
+            return Unauthorized(new { error = "Unauthorized." });
+        }
+
+        if (hours < 1 || hours > MlAnomalyService.MaxHours)
+        {
+            return BadRequest(new { error = $"hours must be between 1 and {MlAnomalyService.MaxHours}." });
+        }
+
+        var anomalies = await anomalyService.GetAnomaliesAsync(userId.Value, id, hours, ct);
+
+        return anomalies is null
+            ? NotFound(new { error = "Monitor not found." })
+            : Ok(anomalies);
     }
 
     private static string? ValidateWindow(int hours, int buckets)

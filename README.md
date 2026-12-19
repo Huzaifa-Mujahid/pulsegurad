@@ -3,10 +3,10 @@
 PulseGuard checks websites on a schedule, records latency and status, opens incidents after 3
 consecutive failures, sends alerts, and shows a live dashboard plus optional public status pages.
 
-- **Frontend:** React 18 + Vite + TypeScript + Tailwind CSS (`frontend/`) — Task 5 ✅
-- **Backend:** C# .NET 10 Web API + EF Core + Supabase PostgreSQL + SignalR (`backend-csharp/`) — Tasks 1–5 ✅
-- **ML service:** Python FastAPI + Pandas/NumPy/scikit-learn/Matplotlib (`ml-python/`) — Task 7–8
-- **Docs:** `docs/architecture.md`, `docs/API.md`, `docs/HANDOFF.md`, `docs/DSA.md`, `docs/design/`
+- **Frontend:** React 18 + Vite + TypeScript + Tailwind CSS (`frontend/`) — Task 5 ✅ (Task 6/9 UI pending)
+- **Backend:** C# .NET 10 Web API + EF Core + Supabase PostgreSQL + SignalR (`backend-csharp/`) — Tasks 1–5, 7 ✅ (plus Task 6/9 backend)
+- **ML service:** Python FastAPI + Pandas/NumPy/scikit-learn/Matplotlib (`ml-python/`) — Task 7 ✅ (reports Task 8 pending)
+- **Docs:** `docs/architecture.md`, `docs/API.md`, `docs/HANDOFF.md`, `docs/DSA.md`, `docs/ML.md`, `docs/design/`
 
 ## Current status
 
@@ -21,7 +21,15 @@ backed by `/api/monitors/overview` and `/api/monitors/{id}/detail` + CORS), and 
 updates on `/hubs/monitors` (`monitorChecked` per check, per-user groups, reconnection + resync,
 polling fallback), incident open/close alerts through Gmail SMTP + Discord/Slack webhooks (send-once,
 non-blocking, official webhook hosts only) and the `/alerts` settings page with per-channel test
-button. See `docs/HANDOFF.md`, `docs/API.md`, `docs/DSA.md`, and `docs/architecture.md`.
+button.
+
+Task 6 backend: monitor `slug` (globally unique, auto-generated from the name) and user-scoped
+prefix search (`GET /api/monitors/search?q=...`) via `DomainTrie`. Task 9 backend: plan limits
+enforced (`Free` 5 monitors / 300s min interval; `Pro` 50 / 30s). Task 7: Python FastAPI ML service
+(`ml-python/`) with `IsolationForest` + z-score latency anomaly detection behind an internal API
+key, called by `GET /api/monitors/{id}/anomalies?hours=24`; when the service is unconfigured or
+offline the endpoint returns `available: false` and monitoring keeps working. See `docs/HANDOFF.md`,
+`docs/API.md`, `docs/DSA.md`, `docs/ML.md`, and `docs/architecture.md`.
 
 Alert env vars (optional; blank = email alerts skipped): `Gmail__Email`, `Gmail__AppPassword`.
 Discord/Slack webhook URLs are configured per user in the app, not env vars. Never commit `.env`,
@@ -79,6 +87,20 @@ webhooks) are managed per user at `/alerts`. Optional server env vars for incide
 `Gmail__Email` and `Gmail__AppPassword` (Gmail app password, not your normal password); leave blank
 to skip email alerts. Webhook URLs are saved per user in the app, never in env files.
 
+### ML service (new terminal, optional)
+
+```powershell
+cd ml-python
+python -m pip install -r requirements.txt
+$env:ML_INTERNAL_API_KEY = "change-me-internal-key"   # same value in the API process
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+The API finds it via `ML_SERVICE_URL` (default `http://localhost:8000`) and the shared
+`ML_INTERNAL_API_KEY` (or `Ml__ServiceUrl` / `Ml__InternalApiKey`). Leave the key blank to disable
+anomaly detection; `GET /api/monitors/{id}/anomalies` then returns `available: false` and nothing
+else changes. The ML service is internal-only — never expose it publicly. See `docs/ML.md`.
+
 Quick smoke test (use a Supabase access token as the Bearer token; the frontend signs in via Supabase):
 
 ```powershell
@@ -92,7 +114,11 @@ Invoke-RestMethod http://localhost:5080/api/monitors/overview -Headers $headers
 ## Tests
 
 ```powershell
-dotnet test backend-csharp      # → 220 passed, 0 failed
+dotnet test backend-csharp      # → 235 passed, 0 failed
+
+# ML service tests (Task 7)
+cd ml-python
+python -m pytest -q             # → 10 passed
 
 # Frontend typecheck + production build
 cd frontend
@@ -106,8 +132,10 @@ per-user isolation, validation, the EF model/migrations (no local password colum
 structures, incidents, SSRF blocking, concurrency limiting, log retention, the dashboard/detail
 rollups, query validation, 401/404 behaviour, CORS preflight, webhook host
 validation, alert settings/test/delivery (send-once, per-channel failure isolation, non-blocking
-queue) and SignalR hub auth/group isolation/reconnect over long polling. They do not need Docker or
-a running Supabase project (and do not call real websites, SMTP or webhooks).
+queue), SignalR hub auth/group isolation/reconnect over long polling and Task 7 anomaly detection
+(fake ML client mapping, unavailable/failing fallback `available: false`, HTTP client auth header
+and camelCase JSON, plus Python pytest coverage of the detector). They do not need Docker or a
+running Supabase project (and do not call real websites, SMTP, webhooks or the ML service).
 
 ## Project layout
 
@@ -126,7 +154,7 @@ frontend/                React + Vite + TypeScript + Tailwind app
   src/pages/             Login, Register, Dashboard, MonitorDetail, AlertSettings, NotFound
   src/components/        layout, modals, latency chart, icons, shared UI
   src/lib/               API client, SignalR realtime hook, webhook validation, auth context, theme, formatting helpers
-ml-python/               FastAPI ML service (placeholder until Task 7–8)
-docs/                    architecture, API, handoff, DSA, design exports, team plan
+ml-python/               FastAPI ML service: anomaly detection (Task 7) + reports (Task 8)
+docs/                    architecture, API, handoff, DSA, ML, design exports, team plan
 docker-compose.yml       optional local PostgreSQL (or use the Supabase project instead)
 ```

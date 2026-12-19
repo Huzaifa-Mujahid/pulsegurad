@@ -19,6 +19,49 @@
 Commits for a task's branch are made with that task's owner identity (username / email) and pushed
 directly to `main`.
 
+## Task 7 — ML anomaly detection (Abdullah) ✅
+
+**Branch:** `main` (direct commit) · **Owner:** Abdullah (`imabdullah-dev` / `imabdullahzahid1@gmail.com`)
+
+### What was done
+
+- **Python FastAPI service (`ml-python/`):**
+  - `app/main.py`: `GET /health` (no key) + `POST /anomalies/detect`. Requires `X-Internal-Api-Key`; missing/wrong → `401`; `ML_INTERNAL_API_KEY` unset on the service → `503` (fails closed).
+  - `app/schemas.py`: Pydantic camelCase models (`monitorId`, `points[{timestamp, latencyMs, success}]`, `zThreshold`, `sufficientData`, `method`, `totalPoints`, `anomalyCount`, `baseline{count,meanMs,stdDevMs,medianMs,p95Ms}`, `anomalies[{timestamp,latencyMs,score,zScore,flaggedBy,reason}]`).
+  - `app/anomaly.py`: Pandas cleaning (successful checks only), NumPy baseline (mean, population std, median, p95), minimum **20** successful points, `IsolationForest(n_estimators=100, random_state=42, contamination="auto")` + z-score baseline; `|z| > threshold` (default 3σ) always flagged, IsolationForest-only outlier requires `|z| >= 2`; anomalies sorted by timestamp.
+  - `app/config.py`, `requirements.txt`, `pytest.ini`, `tests/test_api.py` (10 tests), `ml-python/README.md`, `docs/ML.md`.
+- **C# backend:**
+  - `Services/MlOptions.cs` (`Ml:ServiceUrl`, `Ml:InternalApiKey`, `Ml:TimeoutSeconds` default 5; raw env fallback `ML_SERVICE_URL` / `ML_INTERNAL_API_KEY`; configured only when both URL and key are set).
+  - `Services/MlAnomalyClient.cs` + `IMlAnomalyClient`: POST `{url}/anomalies/detect` with `X-Internal-Api-Key`, camelCase JSON, 5s timeout, no retries; unconfigured/timeout/non-2xx/bad JSON/HTTP error → `null`; the key is never logged.
+  - `Services/MlAnomalyService.cs`: user-scoped monitor check (foreign → `404`), SQLite-safe `FromSqlInterpolated` cutoff + in-memory UTC recheck, newest 5,000 logs cap, maps response; unavailable ML → `available: false` + message (never throws).
+  - `Contracts/AnomalyContracts.cs`, `Controllers/MonitorInsightsController.cs`: `GET /api/monitors/{id}/anomalies?hours=24` (`hours` 1–720 → `400`, `401`, `404`, `200` incl. unavailable).
+  - `Program.cs`: options + named HttpClient + `IMlAnomalyClient` / `MlAnomalyService` registrations.
+  - Tests: `Tests/AnomalyApiTests.cs`, `Tests/AnomalyFallbackTests.cs`, `Tests/MlAnomalyClientTests.cs`, `Tests/MlApiTestFactory.cs`, fake `RecordingMlAnomalyClient` in `Tests/Fakes.cs`.
+- **Fixed 7 pre-existing Task 6 test failures:** `MonitorInsightsApiTests.Detail_WithInvalidQuery_Returns400` created the same monitor name in every theory row in the shared fixture DB, colliding with the new globally unique slug. Each row now uses a unique monitor name.
+- **Docs/env:** `docs/API.md` (anomaly endpoint + objects; Task 6 planned note corrected), `docs/ML.md` (new), `docs/architecture.md` §8, `README.md`, `ml-python/README.md`, `.env.example` (ML section).
+
+### Verification
+
+```powershell
+cd ml-python
+python -m pytest -q            # → 10 passed
+
+cd ..
+$env:PATH = "C:\Users\ST\.dotnet10;" + $env:PATH
+dotnet test backend-csharp     # → 235 passed, 0 failed
+```
+
+- **Not run live:** no end-to-end uvicorn + C# API call was exercised (backend tests use a fake `IMlAnomalyClient`; Python tests use FastAPI `TestClient`); Docker is still not installed. The real HTTP client is covered by stub-handler unit tests.
+
+### Notes for the next person (Task 8 — Aimen: ML reports; then Task 6/9 frontend)
+
+- **Task 8:** add Matplotlib report endpoints to `ml-python/app/main.py` (same `X-Internal-Api-Key` check), reuse the camelCase schema style; backend proxy `GET /api/reports/weekly?format=pdf|png` should behave like anomalies: user-scoped, offline ML → safe fallback, never break monitoring. `ml-python/reports/` is already gitignored.
+- Anomaly **alerts** (email/Discord/Slack on anomaly) and periodic background scanning are not wired yet; the plan table reserves anomaly alerts for Pro. The current anomaly endpoint is available to any authenticated plan.
+- Still pending from Task 6: public `GET /api/status/{slug}` route (`MonitorService.GetPublicBySlugAsync` exists), EF migration for `Monitors.Slug`, and frontend status page/search UI.
+- Still pending from Task 9: frontend pricing/plan UI.
+
+---
+
 ## Task 9 — Plan limits (Free/Pro) ✅
 
 **Branch:** `main` (direct commit)

@@ -121,12 +121,29 @@ Each event is sent once. A failing alert channel is logged and never stops monit
 
 ## 8. ML service
 
-The C# backend calls the FastAPI service periodically and for report requests.
+The C# backend calls the FastAPI service for anomaly queries and report requests.
 
 - **Anomaly detection:** clean latency data with Pandas and NumPy, then score it with `IsolationForest`. A minimum amount of data per monitor is required, and results are compared with a z-score baseline in `docs/ML.md`.
-- **Reports:** Matplotlib creates weekly uptime and response-time charts as PDF or PNG.
-- The service is not public. Requests need an internal API key.
+- **Reports:** Matplotlib creates weekly uptime and response-time charts as PDF or PNG (Task 8).
+- The service is not public. Requests need an internal API key (`X-Internal-Api-Key`); an unset key on the service fails closed with `503`, a missing/wrong key is `401`.
 - If it is offline, monitoring and alerts continue without anomaly warnings.
+
+**Current state (Task 7, `ml-python/`):** `GET /health` (no key) and `POST /anomalies/detect`
+(`X-Internal-Api-Key`) are implemented. The detector keeps `success = true` latencies, requires at
+least 20 successful samples per monitor, fits `IsolationForest` (`n_estimators=100`,
+`random_state=42`, `contamination="auto"`) and compares with a population z-score baseline
+(default 3σ). z-score outliers are always reported; IsolationForest-only outliers must also reach
+`|z| >= 2`. The response carries `baseline` (count/mean/stdDev/median/p95) and each anomaly's
+`score`, `zScore`, `flaggedBy` and human-readable `reason`. Every field is camelCase.
+
+The C# backend exposes `GET /api/monitors/{id}/anomalies?hours=24` (user-scoped, foreign monitor →
+`404`, `hours` 1–720). `MlAnomalyService` loads the window's `PingLogs` (same SQLite-safe cutoff as
+the insights service, capped at the newest 5,000 checks) and `MlAnomalyClient` calls the ML service
+with `Ml:ServiceUrl` / `Ml:InternalApiKey` (or raw env `ML_SERVICE_URL` / `ML_INTERNAL_API_KEY`), a
+5 second timeout and no retries. Unconfigured, offline, timed-out or invalid responses all return
+`200 OK` with `available: false` and a message — a failing ML service never breaks monitoring or
+other endpoints. The internal key is never logged. Details, request/response examples and the
+algorithm live in `docs/ML.md`.
 
 The service detects unusual latency. It does not predict crashes.
 
