@@ -19,6 +19,49 @@
 Commits for a task's branch are made with that task's owner identity (username / email) and pushed
 directly to `main`.
 
+## Task 9 — Plan limits backend + pricing UI (Huzaifa) ✅
+
+**Branch:** `main` (direct commits: backend `22a7fab` + this frontend/docs completion) · **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)
+
+### What was done
+
+- **Backend (committed `22a7fab`):** `MonitorService.PlanLimits(user.Plan)` enforces Free = 5
+  monitors / 300s minimum interval (latency anomaly alerts not included) and Pro = 50 monitors /
+  30s minimum interval (anomaly alerts included). Creating beyond the cap or below the plan
+  minimum returns `400 { "error": "..." }`; tests cover the limits.
+- **Frontend:**
+  - `pages/PricingPage.tsx` + protected `/pricing` route inside `AppLayout`: current plan summary
+    (`user.plan`) with monitor usage (`X / max` from `api.overview`), Free/Pro comparison cards
+    with the current plan highlighted (`border-ink` + "Current plan" label), plan notes, and a
+    plain "Enabling Pro" section explaining Pro is assigned manually — no checkout/payment flow
+    and no invented prices. Feature rows mirror the `CLAUDE.md` plan table (monitors, minimum
+    interval, anomaly alerts, incident alerts, status pages, weekly reports).
+  - `components/AppLayout.tsx`: added Pricing nav item (`TagIcon`) and made the sidebar footer
+    plan label link to `/pricing`.
+  - `components/icons.tsx`: added `TagIcon`.
+  - `components/MonitorFormModal.tsx`: plan-aware interval choices (`useAuth()`): Free offers
+    5m/15m/30m/Custom with 300s minimum/default; Pro offers 30s/1m/5m/Custom with 30s
+    minimum/default; validation messages and custom-input `min` follow the plan. Server validation
+    remains authoritative.
+- **Docs:** `docs/API.md` (plan limits section, planned-work removed), `docs/architecture.md` §10,
+  `README.md`, `frontend/README.md`, this entry.
+
+### Verification
+
+```powershell
+$env:PATH = "C:\Users\ST\.dotnet10;" + $env:PATH
+dotnet test backend-csharp      # → 258 passed, 0 failed
+
+cd frontend
+npm run build                   # tsc --noEmit && vite build → passes
+```
+
+- **Not run live:** no payment provider exists by design; live browser verification of `/pricing`
+  and plan-aware form against a running API + Supabase project (Free and manually-assigned Pro
+  accounts) was not performed on this machine. Verified by backend tests and TypeScript/Vite build.
+
+---
+
 ## Task 6 — Search (DomainTrie) + public status pages (Aliyan) ✅
 
 **Branch:** `main` (direct commits: partial `87a5d00` + this completion) · **Owner:** Aliyan (`muhammadaliyanshahid` / `jimastronaut@gmail.com`)

@@ -192,6 +192,18 @@ Implemented in Task 6:
 
 Limits are enforced in the backend, never only in the UI. Pro is assigned manually until a payment provider is added.
 
+- **Backend (Task 9):** `MonitorService.PlanLimits` resolves `(maxMonitors, minIntervalSeconds)`
+  from the stored `User.Plan` (`Free`: 5 monitors / 300s; `Pro`: 50 monitors / 30s). Creating a
+  monitor over the cap or setting an interval below the plan minimum returns
+  `400 { "error": "..." }`.
+- **Frontend (Task 9):** protected `/pricing` page linked from the sidebar (Pricing nav item and
+  the plan label in the sidebar footer) shows the current plan and monitor usage
+  (`X / max` from `/api/monitors/overview`), side-by-side Free/Pro comparison cards with the
+  current plan highlighted, and a plain note that Pro is assigned manually (no checkout or
+  invented prices). `MonitorFormModal` is plan-aware: Free exposes 5m/15m/30m/Custom with a 300s
+  minimum and default; Pro exposes 30s/1m/5m/Custom with a 30s minimum and default. Server-side
+  validation remains authoritative.
+
 ## 11. Security
 
 - Supabase Auth is the login (email/password on the frontend). The backend validates the Supabase

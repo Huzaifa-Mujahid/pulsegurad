@@ -8,7 +8,8 @@
 > Task 6 added monitor search (DomainTrie), the monitor `slug` (migration `AddMonitorSlug`) and the
 > unauthenticated `GET /api/status/{slug}` public status page endpoint; Task 7 added ML latency anomaly
 > detection via the internal Python service; Task 8 added weekly PDF/PNG reports rendered by the
-> same ML service. Supabase Auth replaced local register/login/password storage (see Auth below).
+> same ML service; Task 9 enforces Free/Pro plan limits in the backend and adds the `/pricing`
+> plan comparison UI. Supabase Auth replaced local register/login/password storage (see Auth below).
 
 ## Conventions
 
@@ -629,6 +630,19 @@ results. It does not change monitoring state.
 
 ---
 
-## Planned work (not implemented yet)
+## Plans and limits (Task 9)
 
-- Task 9: frontend pricing/plan-limit UI (backend plan limits are already enforced).
+| Plan | Monitors | Minimum interval | Latency anomaly alerts |
+|---|---|---|---|
+| `Free` | 5 | 5 minutes (`300`s) | Not included |
+| `Pro` | 50 | 30 seconds (`30`s) | Included |
+
+- Incident alerts (email/Discord/Slack), public status pages and weekly PDF/PNG reports are
+  available on both plans.
+- Enforced in the backend (`MonitorService.PlanLimits` from the user's stored `plan`):
+  creating a monitor beyond the plan maximum and creating/updating a monitor with an interval
+  below the plan minimum return `400 { "error": "..." }`. `intervalSeconds` must still be within
+  the global `30`–`86400` range. Deleting/re-creating is not restricted beyond the cap.
+- Pro is assigned manually to the `Users.Plan` row for now; there is no checkout, payment or
+  plan-change API endpoint. The frontend `/pricing` page reads `user.plan` and monitor usage from
+  `GET /api/monitors/overview` only.

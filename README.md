@@ -3,7 +3,7 @@
 PulseGuard checks websites on a schedule, records latency and status, opens incidents after 3
 consecutive failures, sends alerts, and shows a live dashboard plus optional public status pages.
 
-- **Frontend:** React 18 + Vite + TypeScript + Tailwind CSS (`frontend/`) — Tasks 4–6 ✅ (Task 9 UI pending)
+- **Frontend:** React 18 + Vite + TypeScript + Tailwind CSS (`frontend/`) — Tasks 4–6, 9 UI ✅
 - **Backend:** C# .NET 10 Web API + EF Core + Supabase PostgreSQL + SignalR (`backend-csharp/`) — Tasks 1–3, 5–9 ✅
 - **ML service:** Python FastAPI + Pandas/NumPy/scikit-learn/Matplotlib (`ml-python/`) — Tasks 7–8 ✅
 - **Docs:** `docs/architecture.md`, `docs/API.md`, `docs/HANDOFF.md`, `docs/DSA.md`, `docs/ML.md`, `docs/design/`
@@ -45,7 +45,10 @@ Discord/Slack webhook URLs are configured per user in the app, not env vars. Nev
 app passwords or real webhook URLs.
 
 Plan limits are enforced: Free = max 5 monitors / minimum interval 300 seconds; Pro = max 50
-monitors / minimum interval 30 seconds.
+monitors / minimum interval 30 seconds. The protected `/pricing` page (sidebar → Pricing) shows
+the current plan, monitor usage and a Free/Pro comparison; Pro is assigned manually for now (no
+checkout or payment flow). The monitor form's interval choices follow the user's plan (Free
+minimum 5 minutes, Pro minimum 30 seconds) while the API remains authoritative.
 
 ## Prerequisites
 
@@ -168,7 +171,7 @@ backend-csharp/          .NET 10 Web API
   Migrations/            EF Core migrations (PostgreSQL)
   Tests/                 xUnit tests (+ Tests/Monitoring, Tests/Alerts, RealtimeTests for Task 5)
 frontend/                React + Vite + TypeScript + Tailwind app
-  src/pages/             Login, Register, Dashboard, MonitorDetail, AlertSettings, PublicStatus, NotFound
+  src/pages/             Login, Register, Dashboard, MonitorDetail, AlertSettings, Pricing, PublicStatus, NotFound
   src/components/        layout, modals, latency chart, icons, shared UI
   src/lib/               API client, SignalR realtime hook, webhook validation, auth context, theme, formatting helpers
 ml-python/               FastAPI ML service: anomaly detection (Task 7) + reports (Task 8)
