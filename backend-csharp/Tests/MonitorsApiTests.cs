@@ -191,27 +191,24 @@ public class MonitorsApiTests : IClassFixture<TestWebAppFactory>
     }
 
     [Fact]
-    public async Task Create_ForFreePlan_RejectsIntervalBelow300AndMax5Monitors()
+    public async Task Create_Allows30sIntervalAndMoreThanFiveMonitors_RegardlessOfPlan()
     {
-        var (token, _) = await ApiTestHelpers.CreateUserAsync(
-            _factory.CreateClient(), ApiTestHelpers.UniqueEmail("free-plan"));
+        var (token, userId) = await ApiTestHelpers.CreateUserAsync(
+            _factory.CreateClient(), ApiTestHelpers.UniqueEmail("no-plan-limit"));
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
 
-        // Free plan requires a minimum interval of 300 seconds.
-        var tooShort = await client.PostAsJsonAsync("/api/monitors", new
+        // Even a default (Free) user gets the 30s minimum and no monitor-count cap.
+        var fast = await client.PostAsJsonAsync("/api/monitors", new
         {
-            name = "Too short interval",
-            url = "https://example.com",
-            intervalSeconds = 60
+            name = "Fast interval",
+            url = "https://example.com/fast",
+            intervalSeconds = 30
         });
-        Assert.Equal(HttpStatusCode.BadRequest, tooShort.StatusCode);
-        var tooShortBody = await ApiTestHelpers.ReadJsonAsync(tooShort);
-        Assert.Equal(
-            "IntervalSeconds must be at least 300 for the Free plan.",
-            tooShortBody.GetProperty("error").GetString());
+        Assert.Equal(HttpStatusCode.Created, fast.StatusCode);
+        var fastBody = await ApiTestHelpers.ReadJsonAsync(fast);
+        Assert.Equal(30, fastBody.GetProperty("intervalSeconds").GetInt32());
 
-        // Free plan allows at most 5 monitors.
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 6; i++)
         {
             var create = await client.PostAsJsonAsync("/api/monitors", new
             {
@@ -222,47 +219,17 @@ public class MonitorsApiTests : IClassFixture<TestWebAppFactory>
             Assert.Equal(HttpStatusCode.Created, create.StatusCode);
         }
 
-        var sixth = await client.PostAsJsonAsync("/api/monitors", new
-        {
-            name = "Sixth",
-            url = "https://example.com/sixth",
-            intervalSeconds = 300
-        });
-        Assert.Equal(HttpStatusCode.BadRequest, sixth.StatusCode);
-        var sixthBody = await ApiTestHelpers.ReadJsonAsync(sixth);
-        Assert.Equal("This plan allows at most 5 monitors.", sixthBody.GetProperty("error").GetString());
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PulseGuardDbContext>();
+        var count = await db.Monitors.CountAsync(m => m.UserId == userId);
+        Assert.Equal(7, count);
     }
 
     [Fact]
-    public async Task Create_ForProPlan_Allows30sInterval()
-    {
-        var (token, userId) = await ApiTestHelpers.CreateUserAsync(
-            _factory.CreateClient(), ApiTestHelpers.UniqueEmail("pro-plan"));
-        using (var scope = _factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<PulseGuardDbContext>();
-            var user = await db.Users.SingleAsync(u => u.Id == userId);
-            user.Plan = UserPlan.Pro;
-            await db.SaveChangesAsync();
-        }
-
-        using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
-        var response = await client.PostAsJsonAsync("/api/monitors", new
-        {
-            name = "Pro monitor",
-            url = "https://example.com",
-            intervalSeconds = 30
-        });
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var body = await ApiTestHelpers.ReadJsonAsync(response);
-        Assert.Equal(30, body.GetProperty("intervalSeconds").GetInt32());
-    }
-
-    [Fact]
-    public async Task Update_ForFreePlan_RejectsIntervalBelow300()
+    public async Task Update_AllowsIntervalBelow300_RegardlessOfPlan()
     {
         var (token, _) = await ApiTestHelpers.CreateUserAsync(
-            _factory.CreateClient(), ApiTestHelpers.UniqueEmail("free-update"));
+            _factory.CreateClient(), ApiTestHelpers.UniqueEmail("update-fast-interval"));
         using var client = ApiTestHelpers.CreateAuthedClient(_factory, token);
 
         var create = await client.PostAsJsonAsync("/api/monitors", new
@@ -277,12 +244,10 @@ public class MonitorsApiTests : IClassFixture<TestWebAppFactory>
         {
             name = "Update target",
             url = "https://example.com",
-            intervalSeconds = 60
+            intervalSeconds = 30
         });
-        Assert.Equal(HttpStatusCode.BadRequest, update.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
         var body = await ApiTestHelpers.ReadJsonAsync(update);
-        Assert.Equal(
-            "IntervalSeconds must be at least 300 for the Free plan.",
-            body.GetProperty("error").GetString());
+        Assert.Equal(30, body.GetProperty("intervalSeconds").GetInt32());
     }
 }

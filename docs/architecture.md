@@ -25,7 +25,7 @@ flowchart LR
 | Part | Folder | Technology | Responsibility |
 |---|---|---|---|
 | Frontend | `/frontend` | React, Vite, TypeScript, Tailwind | Dashboard, forms, charts, public status page |
-| Backend | `/backend-csharp` | .NET 10 Web API, EF Core, SignalR | CRUD, monitoring engine, alerts, plan limits |
+| Backend | `/backend-csharp` | .NET 10 Web API, EF Core, SignalR | CRUD, monitoring engine, alerts |
 | ML service | `/ml-python` | FastAPI, Pandas, NumPy, scikit-learn, Matplotlib | Anomaly detection and PDF/PNG reports |
 | Database | Supabase | PostgreSQL | Users, monitors, logs, incidents |
 | Docs | `/docs` | Markdown | API, DSA, ML, deployment, viva notes |
@@ -35,7 +35,7 @@ flowchart LR
 ```
 /backend-csharp
   /Controllers        REST endpoints (auth, monitors, insights, alerts)
-  /Services           Auth, monitors, insights, alert settings/delivery, plan limits
+  /Services           Auth, monitors, insights, alert settings/delivery
   /Monitoring         BackgroundService, checkers, incident logic, SSRF guard, event publisher
   /DataStructures     CustomMinHeap, CircularBuffer, DomainTrie
   /Hubs               SignalR MonitorHub (/hubs/monitors, per-user groups)
@@ -181,23 +181,18 @@ Implemented in Task 6:
   menu links to the public page when the monitor is public.
 - Without a purchased domain the address is `your-app.vercel.app/status/{slug}`.
 
-## 10. Plans and limits
+## 10. Plans
 
-| Plan | Monitors | Minimum interval | Anomaly alerts |
-|---|---|---|---|
-| Free | 5 | 5 minutes | No |
-| Pro | 50 | 30 seconds | Yes |
+There are no plan-based restrictions: every authenticated user can create unlimited monitors and
+use any check interval from 30 seconds to 24 hours.
 
-Limits are enforced in the backend, never only in the UI. Pro is assigned manually until a payment provider is added.
-
-- **Backend (Task 9):** `MonitorService.PlanLimits` resolves `(maxMonitors, minIntervalSeconds)`
-  from the stored `User.Plan` (`Free`: 5 monitors / 300s; `Pro`: 50 monitors / 30s). Creating a
-  monitor over the cap or setting an interval below the plan minimum returns
-  `400 { "error": "..." }`.
-- **Frontend (Task 9):** `MonitorFormModal` is plan-aware — Free exposes 5m/15m/30m/Custom with a
-  300s minimum and default; Pro exposes 30s/1m/5m/Custom with a 30s minimum and default. The
-  protected pricing page and sidebar Pricing link were removed from the UI. Server-side validation
-  remains authoritative.
+- **Backend:** `MonitorService` validates only the global `30`–`86400` interval range and performs
+  no plan/count checks. `User.Plan` (`Free`/`Pro`) remains in the schema and user API for
+  compatibility and is assigned manually; no migration was needed.
+- **Frontend:** `MonitorFormModal` is plan-agnostic — it always offers 30s/1m/5m/15m/30m/Custom
+  with a 5-minute default, a 30s minimum and a 24h maximum, showing a generic interval hint. The
+  sidebar footer no longer shows a plan label; the former protected pricing page and sidebar
+  Pricing link were removed. Server-side validation remains authoritative.
 
 ## 11. Security
 

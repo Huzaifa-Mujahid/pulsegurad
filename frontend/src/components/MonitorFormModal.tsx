@@ -1,7 +1,6 @@
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, api, getErrorMessage } from '../lib/api';
-import { useAuth } from '../lib/auth';
 import type { Monitor } from '../types';
 import { ExternalLinkIcon } from './icons';
 import {
@@ -32,16 +31,15 @@ function normalizeSlugInput(value: string): string {
     .slice(0, 128);
 }
 
+const MIN_INTERVAL_SECONDS = 30;
+const MAX_INTERVAL_SECONDS = 86400;
+const DEFAULT_INTERVAL_SECONDS = 300;
+
 type IntervalChoice = 30 | 60 | 300 | 900 | 1800 | 'custom';
 
-const PRO_INTERVAL_OPTIONS: { value: IntervalChoice; label: string }[] = [
+const INTERVAL_OPTIONS: { value: IntervalChoice; label: string }[] = [
   { value: 30, label: '30s' },
   { value: 60, label: '1m' },
-  { value: 300, label: '5m' },
-  { value: 'custom', label: 'Custom' },
-];
-
-const FREE_INTERVAL_OPTIONS: { value: IntervalChoice; label: string }[] = [
   { value: 300, label: '5m' },
   { value: 900, label: '15m' },
   { value: 1800, label: '30m' },
@@ -63,10 +61,6 @@ interface Props {
 
 export function MonitorFormModal({ monitor, onClose, onSaved }: Props) {
   const isEdit = monitor !== null;
-  const { user } = useAuth();
-  const plan = user?.plan ?? 'Free';
-  const minIntervalSeconds = plan === 'Pro' ? 30 : 300;
-  const intervalOptions = plan === 'Pro' ? PRO_INTERVAL_OPTIONS : FREE_INTERVAL_OPTIONS;
   const baseId = useId().replace(/:/g, '');
   const titleId = `${baseId}-title`;
   const descriptionId = `${baseId}-description`;
@@ -75,8 +69,8 @@ export function MonitorFormModal({ monitor, onClose, onSaved }: Props) {
   const slugId = `${baseId}-slug`;
   const customId = `${baseId}-custom-interval`;
 
-  const initialInterval = monitor?.intervalSeconds ?? minIntervalSeconds;
-  const initialChoice: IntervalChoice = intervalOptions.some(
+  const initialInterval = monitor?.intervalSeconds ?? DEFAULT_INTERVAL_SECONDS;
+  const initialChoice: IntervalChoice = INTERVAL_OPTIONS.some(
     (option) => option.value === initialInterval,
   )
     ? (initialInterval as IntervalChoice)
@@ -136,13 +130,10 @@ export function MonitorFormModal({ monitor, onClose, onSaved }: Props) {
     if (
       !next.interval &&
       (!Number.isInteger(intervalSeconds) ||
-        intervalSeconds < minIntervalSeconds ||
-        intervalSeconds > 86400)
+        intervalSeconds < MIN_INTERVAL_SECONDS ||
+        intervalSeconds > MAX_INTERVAL_SECONDS)
     ) {
-      next.interval =
-        plan === 'Pro'
-          ? 'Interval must be between 30 and 86400 seconds (30s to 24h).'
-          : 'Free plan interval must be between 300 and 86400 seconds (5m to 24h).';
+      next.interval = 'Interval must be between 30 and 86400 seconds (30s to 24h).';
     }
 
     const trimmedSlug = slug.trim();
@@ -196,10 +187,10 @@ export function MonitorFormModal({ monitor, onClose, onSaved }: Props) {
     const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'];
     if (!keys.includes(event.key)) return;
     event.preventDefault();
-    const currentIndex = intervalOptions.findIndex((option) => option.value === intervalChoice);
+    const currentIndex = INTERVAL_OPTIONS.findIndex((option) => option.value === intervalChoice);
     const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
-    const nextIndex = (currentIndex + delta + intervalOptions.length) % intervalOptions.length;
-    const nextChoice = intervalOptions[nextIndex].value;
+    const nextIndex = (currentIndex + delta + INTERVAL_OPTIONS.length) % INTERVAL_OPTIONS.length;
+    const nextChoice = INTERVAL_OPTIONS[nextIndex].value;
     setIntervalChoice(nextChoice);
     setErrors((previous) => ({ ...previous, interval: undefined }));
     const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
@@ -287,9 +278,9 @@ export function MonitorFormModal({ monitor, onClose, onSaved }: Props) {
             role="radiogroup"
             aria-labelledby={`${baseId}-interval-label`}
             onKeyDown={handleIntervalKeyDown}
-            className="grid grid-cols-4 gap-2"
+            className="grid grid-cols-3 gap-2 sm:grid-cols-6"
           >
-            {intervalOptions.map((option) => {
+            {INTERVAL_OPTIONS.map((option) => {
               const selected = intervalChoice === option.value;
               return (
                 <button
@@ -322,8 +313,8 @@ export function MonitorFormModal({ monitor, onClose, onSaved }: Props) {
               <input
                 id={customId}
                 type="number"
-                min={minIntervalSeconds}
-                max={86400}
+                min={MIN_INTERVAL_SECONDS}
+                max={MAX_INTERVAL_SECONDS}
                 step={1}
                 value={customInterval}
                 onChange={(event) => {
@@ -345,9 +336,7 @@ export function MonitorFormModal({ monitor, onClose, onSaved }: Props) {
           )}
           {!errors.interval && (
             <p className="font-body text-body-sm text-subtle">
-              {plan === 'Pro'
-                ? 'Pro plan: 30 seconds to 24 hours.'
-                : 'Free plan: minimum 5 minutes (300 seconds), maximum 24 hours.'}
+              Check every 30 seconds to 24 hours (86400 seconds).
             </p>
           )}
         </div>

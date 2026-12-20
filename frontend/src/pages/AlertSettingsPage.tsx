@@ -155,15 +155,9 @@ export function AlertSettingsPage() {
                   type="checkbox"
                   checked={emailEnabled}
                   onChange={(event) => handleEmailChange(event.target.checked)}
-                  aria-describedby="alerts-email-address"
                   className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-hairline bg-surface accent-primary focus-ring"
                 />
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-label text-label-md text-ink">Email alerts</span>
-                  <span id="alerts-email-address" className="break-words font-body text-body-sm text-subtle">
-                    Sent to {settings.accountEmail}
-                  </span>
-                </span>
+                <span className="font-label text-label-md text-ink">Email alerts</span>
               </label>
 
               {!settings.smtpConfigured && (

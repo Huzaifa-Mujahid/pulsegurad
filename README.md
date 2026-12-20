@@ -29,8 +29,9 @@ monitors only, `404` otherwise, trailing 30-day uptime/latency, 30 daily buckets
 incidents, no owner emails/alert settings/private monitors); frontend public `/status/:slug` page
 (status banner, 30-day uptime bars, incident history, loading/404/error states, theme toggle),
 debounced server-backed search on the dashboard with local fallback, optional custom status slug
-in the monitor form and a "View status page" menu link for public monitors. Task 9 backend: plan
-limits enforced (`Free` 5 monitors / 300s min interval; `Pro` 50 / 30s). Task 7: Python FastAPI ML service
+in the monitor form and a "View status page" menu link for public monitors. Plan-based
+monitor/interval restrictions were removed (all users get 30s–24h intervals and no monitor cap;
+the former `/pricing` page was removed). Task 7: Python FastAPI ML service
 (`ml-python/`) with `IsolationForest` + z-score latency anomaly detection behind an internal API
 key, called by `GET /api/monitors/{id}/anomalies?hours=24`; when the service is unconfigured or
 offline the endpoint returns `available: false` and monitoring keeps working. Task 8: weekly
@@ -42,10 +43,10 @@ uptime and response-time reports rendered by the same Python service (Matplotlib
 Alert env vars (optional; blank = email alerts skipped): `Gmail__Email`, `Gmail__AppPassword`.
 Use a Gmail app password (not the normal account password). Never commit `.env` or app passwords.
 
-Plan limits are enforced: Free = max 5 monitors / minimum interval 300 seconds; Pro = max 50
-monitors / minimum interval 30 seconds. Pro is assigned manually for now (no checkout or payment
-flow). The monitor form's interval choices follow the user's plan (Free minimum 5 minutes, Pro
-minimum 30 seconds) while the API remains authoritative.
+There are no plan-based restrictions: every authenticated user can create unlimited monitors and
+choose any check interval from 30 seconds to 24 hours (86400 seconds). The monitor form defaults to
+5 minutes (300 seconds) and offers 30s/1m/5m/15m/30m/Custom, while the API remains authoritative.
+The former `/pricing` page was removed.
 
 ## Prerequisites
 
@@ -124,7 +125,7 @@ Invoke-RestMethod http://localhost:5080/api/monitors/overview -Headers $headers
 ## Tests
 
 ```powershell
-dotnet test backend-csharp      # → 197 passed, 0 failed
+dotnet test backend-csharp      # → 196 passed, 0 failed
 
 # ML service tests (Tasks 7-8)
 cd ml-python

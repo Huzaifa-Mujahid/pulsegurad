@@ -32,26 +32,11 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
     public const int MaxNameLength = 120;
     public const int MaxUrlLength = 2048;
 
-    // Plan limits (Task 9): Free allows at most 5 monitors with a minimum interval of 300s;
-    // Pro allows at most 50 monitors with a minimum interval of 30s.
-    public const int FreeMaxMonitors = 5;
-    public const int FreeMinIntervalSeconds = 300;
-    public const int ProMaxMonitors = 50;
-    public const int ProMinIntervalSeconds = 30;
-
-    /// <summary>Returns the (maxMonitors, minIntervalSeconds) allowed for the plan.</summary>
-    public static (int MaxMonitors, int MinIntervalSeconds) PlanLimits(UserPlan plan) =>
-        plan switch
-        {
-            UserPlan.Pro => (ProMaxMonitors, ProMinIntervalSeconds),
-            _ => (FreeMaxMonitors, FreeMinIntervalSeconds)
-        };
-
     /// <summary>Returns every monitor owned by the user, newest first.</summary>
     public async Task<IReadOnlyList<MonitorResponse>> ListAsync(Guid userId, CancellationToken ct = default)
     {
-        // Ordered client-side: a user has at most 50 monitors (Pro limit), and SQLite (test provider)
-        // does not support ORDER BY on DateTimeOffset.
+        // Ordered client-side because SQLite (test provider) does not support ORDER BY on
+        // DateTimeOffset.
         var monitors = await db.Monitors
             .AsNoTracking()
             .Where(m => m.UserId == userId)
@@ -111,22 +96,10 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
             return MonitorResult.BadRequest(error);
         }
 
-        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId, ct);
-        if (user is null)
+        var userExists = await db.Users.AnyAsync(u => u.Id == userId, ct);
+        if (!userExists)
         {
             return MonitorResult.BadRequest("User account no longer exists.");
-        }
-
-        var (maxMonitors, minIntervalSeconds) = PlanLimits(user.Plan);
-        if (request.IntervalSeconds < minIntervalSeconds)
-        {
-            return MonitorResult.BadRequest($"IntervalSeconds must be at least {minIntervalSeconds} for the {user.Plan} plan.");
-        }
-
-        var count = await db.Monitors.CountAsync(m => m.UserId == userId, ct);
-        if (count >= maxMonitors)
-        {
-            return MonitorResult.BadRequest($"This plan allows at most {maxMonitors} monitors.");
         }
 
         var slug = ResolveSlug(request);
@@ -169,18 +142,6 @@ public class MonitorService(PulseGuardDbContext db, MonitoringEngine monitoringE
         if (error is not null)
         {
             return MonitorResult.BadRequest(error);
-        }
-
-        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId, ct);
-        if (user is null)
-        {
-            return MonitorResult.BadRequest("User account no longer exists.");
-        }
-
-        var (_, minIntervalSeconds) = PlanLimits(user.Plan);
-        if (request.IntervalSeconds < minIntervalSeconds)
-        {
-            return MonitorResult.BadRequest($"IntervalSeconds must be at least {minIntervalSeconds} for the {user.Plan} plan.");
         }
 
         monitor.Name = request.Name.Trim();

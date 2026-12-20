@@ -93,9 +93,6 @@ function SidebarBody({ onNavigate, onClose }: { onNavigate?: () => void; onClose
             <p className="truncate font-label text-label-sm text-ink" title={user?.email}>
               {user?.email ?? 'Account'}
             </p>
-            <p className="truncate self-start font-body text-body-sm text-subtle">
-              {user?.plan ?? 'Free'} plan
-            </p>
           </div>
           <IconButton
             label="Sign out"

@@ -54,11 +54,9 @@ From Task 2 onward, `CustomMinHeap`, `CircularBuffer` and `DomainTrie` in
 | `docs/` | API, handoff, architecture, design exports, DSA/ML/deployment/viva notes |
 | `docker-compose.yml` | Optional local PostgreSQL (or use the Supabase project instead) |
 
-## Plan limits (enforced in backend)
+## Plans
 
-| Plan | Monitors | Minimum interval | Anomaly alerts |
-|---|---|---|---|
-| Free | 5 | 5 minutes | No |
-| Pro | 50 | 30 seconds | Yes |
-
-Pro is assigned manually until a payment provider is added.
+- No plan-based restrictions are enforced: every authenticated user can create unlimited monitors
+  and use any check interval from 30 seconds to 24 hours.
+- `User.Plan` (`Free`/`Pro`) remains in the schema and user API for compatibility and is assigned
+  manually; nothing in the app is gated by it. The former `/pricing` page was removed.

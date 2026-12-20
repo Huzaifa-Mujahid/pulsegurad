@@ -284,9 +284,9 @@ foreign-user exclusion, no monitors, `400` invalid format, `503` unavailable/thr
 - Anomaly detection needs at least 20 successful checks per monitor, so brand-new monitors get no
   warnings.
 - Reports are rendered synchronously per request (typically well under the 20s timeout for a
-  user's monitor count; plan limits cap users at 5/50 monitors). When the ML service is
+  user's monitor count; users can create unlimited monitors). When the ML service is
   unavailable reports return `503` — nothing is cached or queued.
-- Anomaly **alerts** (email on anomaly) and periodic background scanning are not wired yet; the
-  plan table reserves anomaly alerts for Pro.
+- Anomaly **alerts** (email on anomaly) and periodic background scanning are not wired yet; every
+  authenticated user can use anomaly detection and weekly reports (no plan restrictions).
 - Never commit `ML_INTERNAL_API_KEY` or `.env`; the service is internal-only and should not be
   exposed through the public reverse proxy.

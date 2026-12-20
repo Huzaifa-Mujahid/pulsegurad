@@ -19,6 +19,41 @@
 Commits for a task's branch are made with that task's owner identity (username / email) and pushed
 directly to `main`.
 
+## Plan restrictions removed + `/alerts` recipient text removed ✅ (Huzaifa)
+
+**Branch:** `main` (direct commit) · **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)
+
+### What was done
+
+- **Backend (no plan restrictions):** `MonitorService` no longer has `PlanLimits`,
+  max-monitor caps or plan-specific minimum intervals. `CreateAsync` only checks that the user
+  exists; `UpdateAsync` no longer rejects short intervals. Every user keeps the global
+  `30`–`86400` second `intervalSeconds` validation and can create unlimited monitors. `User.Plan`
+  / `UserResponse.plan` remain for API compatibility; no migration needed.
+- **Frontend:** `MonitorFormModal` is plan-agnostic — one option list
+  `30s/1m/5m/15m/30m/Custom`, default `300`s, minimum `30`s, maximum `86400`s, generic hint (no
+  Free/Pro wording; `useAuth` removed). `AppLayout` sidebar footer no longer shows the plan label.
+  `AlertSettingsPage` no longer renders the "Sent to {email}" line (or its `aria-describedby`);
+  `AlertSettingsResponse.accountEmail` stays in the API.
+- **Kept from previous follow-ups:** webhooks removed, `/pricing` route/sidebar removed, Gmail
+  SMTP email setup (`Gmail__Email`/`Gmail__AppPassword`) intact.
+- **Tests/docs:** `MonitorsApiTests` plan-limit tests replaced with plan-agnostic tests
+  (30s interval + 7 monitors on a default user; update interval to 30s succeeds). Updated
+  `README.md`, `frontend/README.md`, `docs/API.md`, `docs/architecture.md`, `docs/ML.md`,
+  `CLAUDE.md`, this entry.
+
+### Verification
+
+```powershell
+$env:PATH = "C:\Users\ST\.dotnet10;" + $env:PATH
+dotnet test backend-csharp      # → 196 passed, 0 failed
+cd frontend; npm run build      # tsc --noEmit + vite build passed
+```
+
+- Backend restarted with `.env`; `GET http://localhost:5080/api/health` → `{"status":"ok"}`.
+
+---
+
 ## Alerts follow-up — restore Gmail SMTP email ✅ (Huzaifa)
 
 **Branch:** `main` (direct commit) · **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)

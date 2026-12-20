@@ -8,8 +8,9 @@
 > Task 6 added monitor search (DomainTrie), the monitor `slug` (migration `AddMonitorSlug`) and the
 > unauthenticated `GET /api/status/{slug}` public status page endpoint; Task 7 added ML latency anomaly
 > detection via the internal Python service; Task 8 added weekly PDF/PNG reports rendered by the
-> same ML service; Task 9 enforces Free/Pro plan limits in the backend (the former `/pricing`
-> page was removed). Supabase Auth replaced local register/login/password storage (see Auth below).
+> same ML service; plan-based monitor/interval restrictions were removed (all users get unlimited
+> monitors and 30s–86400s intervals; `User.Plan` remains for API compatibility and the former
+> `/pricing` page was removed). Supabase Auth replaced local register/login/password storage (see Auth below).
 
 ## Conventions
 
@@ -343,7 +344,7 @@ queued for an immediate first check by the monitoring engine (Task 3).
 |---|---|
 | `name` | Required, trimmed, 1–120 chars |
 | `url` | Required, absolute `http://` or `https://` URL, max 2048 chars (host required) |
-| `intervalSeconds` | Optional, default `300`; range `30`–`86400` globally, then plan-specific minimum (`Free` requires ≥ 300, `Pro` allows 30) |
+| `intervalSeconds` | Optional, default `300`; range `30`–`86400` seconds (no plan-specific minimum) |
 | `isPublic` | Optional, default `false` |
 | `slug` | Optional; auto-generated from `name` when omitted/blank; normalized lowercase, 1–128 chars, only `a-z`, `0-9` and single hyphens (no leading/trailing hyphen); globally unique (collision → `400`) |
 
@@ -352,9 +353,8 @@ queued for an immediate first check by the monitoring engine (Task 3).
 | `201 Created` | `MonitorResponse`; `Location: /api/monitors/{id}` |
 | `400 Bad Request` | Validation failed |
 
-> Plan limits are enforced: Free = at most 5 monitors / minimum interval 300 seconds; Pro = at most
-> 50 monitors / minimum interval 30 seconds. Creating a monitor beyond the count or with an interval
-> below the plan minimum returns `400 Bad Request`.
+> No plan-based restrictions are enforced: users can create unlimited monitors and use any interval
+> within `30`–`86400` seconds. Values outside that global range return `400 Bad Request`.
 
 ### `PUT /api/monitors/{id}`
 Replaces a monitor's editable fields (same body/validation as `POST`). `status`, `createdAt`, `id`
@@ -514,7 +514,7 @@ never included.
   **successful** checks only (1 decimal), both `null` when there are no checks/successes; each
   monitor has 7 daily entries (UTC `yyyy-MM-dd`, `checkCount`, `successCount`, `uptimePercent`,
   `avgLatencyMs`). Missing days have `checkCount: 0` and `null` metrics. Reports are available to
-  any authenticated plan.
+  any authenticated user.
 
 | Status | Meaning |
 |---|---|
@@ -616,19 +616,12 @@ result. It does not change monitoring state.
 
 ---
 
-## Plans and limits (Task 9)
+## Plans
 
-| Plan | Monitors | Minimum interval | Latency anomaly alerts |
-|---|---|---|---|
-| `Free` | 5 | 5 minutes (`300`s) | Not included |
-| `Pro` | 50 | 30 seconds (`30`s) | Included |
-
-- Incident alerts (email via Gmail SMTP), public status pages and weekly PDF/PNG reports are
-  available on both plans.
-- Enforced in the backend (`MonitorService.PlanLimits` from the user's stored `plan`):
-  creating a monitor beyond the plan maximum and creating/updating a monitor with an interval
-  below the plan minimum return `400 { "error": "..." }`. `intervalSeconds` must still be within
-  the global `30`–`86400` range. Deleting/re-creating is not restricted beyond the cap.
-- Pro is assigned manually to the `Users.Plan` row for now; there is no checkout, payment or
-  plan-change API endpoint. Plan limits are surfaced only through API errors and the plan-aware
-  monitor form; the former `/pricing` page was removed.
+- No plan-based restrictions are enforced: every authenticated user can create unlimited monitors
+  and use any `intervalSeconds` in the global `30`–`86400` range.
+- `User.Plan` (`Free`/`Pro`) and the `plan` field on user responses remain for API compatibility
+  and are assigned manually; monitor creation/update, alerts, public status pages, anomaly
+  detection and weekly reports are not gated by it. The former `/pricing` page was removed.
+- The monitor form is plan-agnostic and always offers 30s/1m/5m/15m/30m/Custom with a 5-minute
+  default; the API remains authoritative for the `30`–`86400` range (no migration was needed).
