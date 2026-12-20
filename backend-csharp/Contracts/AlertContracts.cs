@@ -1,26 +1,16 @@
-using System.ComponentModel.DataAnnotations;
-
 namespace PulseGuard.Contracts;
 
-/// <summary>Alert notification preferences for the logged-in user (never includes SMTP credentials).</summary>
+/// <summary>Alert notification preferences for the logged-in user (never includes email provider credentials).</summary>
 public record AlertSettingsResponse(
     bool EmailEnabled,
     string AccountEmail,
-    bool SmtpConfigured,
-    string? DiscordWebhookUrl,
-    string? SlackWebhookUrl,
+    bool EmailConfigured,
     DateTimeOffset? UpdatedAt);
 
-/// <summary>Full replacement body for alert settings. Blank webhook URLs clear that channel.</summary>
+/// <summary>Full replacement body for alert settings.</summary>
 public class UpdateAlertSettingsRequest
 {
     public bool EmailEnabled { get; set; }
-
-    [StringLength(2048, ErrorMessage = "Discord webhook URL must be at most 2048 characters.")]
-    public string? DiscordWebhookUrl { get; set; }
-
-    [StringLength(2048, ErrorMessage = "Slack webhook URL must be at most 2048 characters.")]
-    public string? SlackWebhookUrl { get; set; }
 }
 
 /// <summary>Result of attempting to deliver a test alert through one channel.</summary>

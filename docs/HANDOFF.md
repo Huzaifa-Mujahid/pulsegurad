@@ -14,12 +14,62 @@
 | 6 | Search (DomainTrie) + public status pages | Aliyan | `muhammadaliyanshahid` / `jimastronaut@gmail.com` |
 | 7 | ML service — anomaly detection (Python) | Abdullah | `imabdullah-dev` / `imabdullahzahid1@gmail.com` |
 | 8 | ML service — reports (PDF/PNG) | Aimen | `abcdefgayman2006-ai` / `abcdefgayman2006@gmail.com` |
-| 9 | Plan limits (backend + pricing UI) | Huzaifa | `Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com` |
+| 9 | Plan limits (backend) | Huzaifa | `Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com` |
 
 Commits for a task's branch are made with that task's owner identity (username / email) and pushed
 directly to `main`.
 
+## Alerts follow-up — Resend email, remove webhooks + pricing page ✅ (Huzaifa)
+
+**Branch:** `main` (direct commit) · **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)
+
+### What was done
+
+- **Resend replaces Gmail SMTP:** `Services/ResendOptions.cs` binds `Resend:ApiKey`,
+  `Resend:FromEmail`, `Resend:FromName` (default `PulseGuard`) from `Resend__ApiKey`,
+  `Resend__FromEmail`, `Resend__FromName`. `ResendEmailSender` posts JSON
+  (`from`, `to`, `subject`, `text`) to `https://api.resend.com/emails` with `Authorization: Bearer`;
+  `HttpClient` timeout 10s, no redirects; non-2xx throws with the status code and never leaks the key.
+  Deleted `GmailOptions`/`GmailSmtpEmailSender`.
+- **Webhooks removed:** dropped `DiscordWebhookUrl`/`SlackWebhookUrl` from `AlertSettings` entity,
+  DbContext and DTOs (migration `20261220180554_RemoveAlertWebhooks`, applied to live Supabase);
+  deleted `WebhookUrlValidator`, `IAlertWebhookSender`, `HttpWebhookAlertSender` and
+  `frontend/src/lib/webhookValidation.ts`.
+- **Alert API (email only):** `AlertSettingsResponse` = `emailEnabled`, `accountEmail`,
+  `emailConfigured` (renamed from `smtpConfigured`), `updatedAt`; `UpdateAlertSettingsRequest` =
+  `{ emailEnabled }`; `POST /api/alerts/test` sends one test email or returns `400` when email is
+  disabled. Delivery stays send-once/non-blocking; unconfigured Resend is skipped and logged.
+- **Frontend:** `AlertSettingsPage` is email-only (toggle, account email, Resend config hint, save,
+  send test, single email result). Removed `/pricing` route/import (`PricingPage.tsx`) and the
+  Pricing sidebar nav/footer link (`TagIcon` removed); plan-aware monitor form remains.
+- **Docs/env/schema:** `.env.example` (`Resend__ApiKey`, `Resend__FromEmail`, optional
+  `Resend__FromName`), `docs/sql/pulseguard_supabase.sql` (drop-column migration block), `README.md`,
+  `frontend/README.md`, `docs/API.md`, `docs/architecture.md`, `docs/ML.md`, `CLAUDE.md`, this entry.
+- **Tests:** rewrote `Tests/Alerts/AlertSenderTests.cs` (Resend options/payload/auth/non-2xx without
+  key leak), `AlertApiTests.cs` (email-only defaults, settings isolation, `400` disabled test,
+  single email result, failure/unconfigured result), `AlertDeliveryTests.cs` (open/close once,
+  failure swallowed, disabled/unconfigured skip, queue off the monitoring path); removed
+  `FakeWebhookAlertSender` and webhook validator tests.
+
+### Verification
+
+```powershell
+$env:PATH = "C:\Users\ST\.dotnet10;" + $env:PATH
+dotnet ef migrations add RemoveAlertWebhooks --project backend-csharp   # drop 2 columns only
+dotnet ef database update --project backend-csharp                      # applied to live Supabase
+dotnet test backend-csharp                                              # → 199 passed, 0 failed
+cd frontend; npm run build                                              # tsc --noEmit + vite build passed
+```
+
+- **Not run live:** real Resend delivery and browser check of `/alerts` / absence of `/pricing`
+  require `Resend__ApiKey` + `Resend__FromEmail` in `.env` and a backend restart.
+
+---
+
 ## Task 9 — Plan limits backend + pricing UI (Huzaifa) ✅
+
+> Update: the frontend pricing page (and sidebar Pricing link) was later removed — see the alerts
+> follow-up entry above. Backend plan limits and the plan-aware monitor form remain.
 
 **Branch:** `main` (direct commits: backend `22a7fab` + this frontend/docs completion) · **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)
 
@@ -314,6 +364,9 @@ npm run build                   # tsc --noEmit && vite build passed
 ---
 
 ## Task 5 — SignalR live updates + incident alerts ✅ (Huzaifa)
+
+> Update: alert webhooks (Discord/Slack) were later removed and Gmail SMTP was replaced by Resend —
+> see the alerts follow-up entry above. The Task 5 notes below are historical.
 
 **Branch:** `main` (user asked to commit/push directly to `main` instead of creating `task-5-live-alerts`)
 **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)

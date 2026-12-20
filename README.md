@@ -19,15 +19,14 @@ Supabase, dashboard with status dots/latency bars/uptime, add/edit/delete monito
 latency chart, check logs and incidents, loading/empty/error states, dark/light themes, mobile layout,
 backed by `/api/monitors/overview` and `/api/monitors/{id}/detail` + CORS), and Task 5: SignalR live
 updates on `/hubs/monitors` (`monitorChecked` per check, per-user groups, reconnection + resync,
-polling fallback), incident open/close alerts through Gmail SMTP + Discord/Slack webhooks (send-once,
-non-blocking, official webhook hosts only) and the `/alerts` settings page with per-channel test
-button.
+polling fallback), incident open/close alerts through Resend email (send-once, non-blocking) and the
+`/alerts` settings page with a test button.
 
 Task 6: monitor `slug` (globally unique, auto-generated URL-safe from the name, migration
 `AddMonitorSlug`) and user-scoped prefix search (`GET /api/monitors/search?q=...`) via
 `DomainTrie`; unauthenticated `GET /api/status/{slug}` public status page endpoint (public
 monitors only, `404` otherwise, trailing 30-day uptime/latency, 30 daily buckets and recent
-incidents, no emails/webhooks/private monitors); frontend public `/status/:slug` page
+incidents, no owner emails/alert settings/private monitors); frontend public `/status/:slug` page
 (status banner, 30-day uptime bars, incident history, loading/404/error states, theme toggle),
 debounced server-backed search on the dashboard with local fallback, optional custom status slug
 in the monitor form and a "View status page" menu link for public monitors. Task 9 backend: plan
@@ -40,15 +39,14 @@ uptime and response-time reports rendered by the same Python service (Matplotlib
 `503 { "error": "..." }` when the ML service is unavailable). See `docs/HANDOFF.md`,
 `docs/API.md`, `docs/DSA.md`, `docs/ML.md`, and `docs/architecture.md`.
 
-Alert env vars (optional; blank = email alerts skipped): `Gmail__Email`, `Gmail__AppPassword`.
-Discord/Slack webhook URLs are configured per user in the app, not env vars. Never commit `.env`,
-app passwords or real webhook URLs.
+Alert env vars (optional; blank = email alerts skipped): `Resend__ApiKey`, `Resend__FromEmail`
+(optional `Resend__FromName`, default `PulseGuard`). `Resend__FromEmail` must use a domain verified in
+Resend (or `onboarding@resend.dev` for testing). Never commit `.env` or API keys.
 
 Plan limits are enforced: Free = max 5 monitors / minimum interval 300 seconds; Pro = max 50
-monitors / minimum interval 30 seconds. The protected `/pricing` page (sidebar → Pricing) shows
-the current plan, monitor usage and a Free/Pro comparison; Pro is assigned manually for now (no
-checkout or payment flow). The monitor form's interval choices follow the user's plan (Free
-minimum 5 minutes, Pro minimum 30 seconds) while the API remains authoritative.
+monitors / minimum interval 30 seconds. Pro is assigned manually for now (no checkout or payment
+flow). The monitor form's interval choices follow the user's plan (Free minimum 5 minutes, Pro
+minimum 30 seconds) while the API remains authoritative.
 
 ## Prerequisites
 
@@ -94,10 +92,9 @@ serves the production build on `http://localhost:4173`. Both origins are allowed
 CORS policy (`Cors:AllowedOrigins` in `backend-csharp/appsettings.json`, overridable with
 `Cors__AllowedOrigins__0`, etc. — see `.env.example`). See `frontend/README.md` for the UI details.
 
-SignalR live updates connect to `${VITE_API_URL}/hubs/monitors`; alert settings (email + Discord/Slack
-webhooks) are managed per user at `/alerts`. Optional server env vars for incident emails:
-`Gmail__Email` and `Gmail__AppPassword` (Gmail app password, not your normal password); leave blank
-to skip email alerts. Webhook URLs are saved per user in the app, never in env files.
+SignalR live updates connect to `${VITE_API_URL}/hubs/monitors`; alert settings (email toggle) are
+managed per user at `/alerts`. Optional server env vars for incident emails: `Resend__ApiKey` and
+`Resend__FromEmail` (plus optional `Resend__FromName`); leave blank to skip email alerts.
 
 ### ML service (new terminal, optional)
 
@@ -128,7 +125,7 @@ Invoke-RestMethod http://localhost:5080/api/monitors/overview -Headers $headers
 ## Tests
 
 ```powershell
-dotnet test backend-csharp      # → 258 passed, 0 failed
+dotnet test backend-csharp      # → 199 passed, 0 failed
 
 # ML service tests (Tasks 7-8)
 cd ml-python
@@ -144,8 +141,8 @@ monitoring-engine tests with a scripted checker and a temporary SQLite database.
 token validation (legacy HS256 test override and asymmetric JWKS ES256 tests), monitor CRUD,
 per-user isolation, validation, the EF model/migrations (no local password column), custom data
 structures, incidents, SSRF blocking, concurrency limiting, log retention, the dashboard/detail
-rollups, query validation, 401/404 behaviour, CORS preflight, webhook host
-validation, alert settings/test/delivery (send-once, per-channel failure isolation, non-blocking
+rollups, query validation, 401/404 behaviour, CORS preflight, Resend request/auth/error
+handling, alert settings/test/delivery (send-once, failure isolation, non-blocking
 queue), SignalR hub auth/group isolation/reconnect, Task 7 anomaly detection (fake ML client
 mapping, unavailable/failing fallback `available: false`, HTTP client auth header and camelCase
 JSON, plus Python pytest coverage of the detector), Task 8 weekly reports (user-scoped 7-day
@@ -154,7 +151,7 @@ request/header/binary parsing, plus Python pytest coverage of PDF/PNG rendering)
 public status pages/search (unauthenticated public endpoint payload/30-day rollups, private and
 unknown slugs `404`, no email/private data leakage, slug generation/normalization/collision,
 prefix search user isolation). They do not need
-Docker or a running Supabase project (and do not call real websites, SMTP, webhooks or the ML
+Docker or a running Supabase project (and do not call real websites, the Resend API or the ML
 service).
 
 ## Project layout
@@ -162,7 +159,7 @@ service).
 ```
 backend-csharp/          .NET 10 Web API
   Controllers/           thin REST controllers (/api/auth, /api/monitors, /api/status, /api/alerts, /api/reports)
-  Services/              UserService, MonitorService, MonitorInsightsService, AlertSettingsService, AlertDeliveryService, AlertQueue/AlertDispatcher, WebhookUrlValidator, MlAnomalyClient/Service, MlReportClient/WeeklyReportService, Supabase auth/JWKS services
+  Services/              UserService, MonitorService, MonitorInsightsService, AlertSettingsService, AlertDeliveryService, AlertQueue/AlertDispatcher, ResendEmailSender/ResendOptions, MlAnomalyClient/Service, MlReportClient/WeeklyReportService, Supabase auth/JWKS services
   Contracts/             request/response DTOs + realtime event contract
   Monitoring/            MonitoringEngine, WebsiteChecker, SsrfGuard, log retention, MonitorEventPublisher
   Hubs/                  MonitorHub (/hubs/monitors, per-user SignalR groups)
@@ -171,9 +168,9 @@ backend-csharp/          .NET 10 Web API
   Migrations/            EF Core migrations (PostgreSQL)
   Tests/                 xUnit tests (+ Tests/Monitoring, Tests/Alerts, RealtimeTests for Task 5)
 frontend/                React + Vite + TypeScript + Tailwind app
-  src/pages/             Login, Register, Dashboard, MonitorDetail, AlertSettings, Pricing, PublicStatus, NotFound
+  src/pages/             Login, Register, Dashboard, MonitorDetail, AlertSettings, PublicStatus, NotFound
   src/components/        layout, modals, latency chart, icons, shared UI
-  src/lib/               API client, SignalR realtime hook, webhook validation, auth context, theme, formatting helpers
+  src/lib/               API client, SignalR realtime hook, auth context, theme, formatting helpers
 ml-python/               FastAPI ML service: anomaly detection (Task 7) + reports (Task 8)
 docs/                    architecture, API, handoff, DSA, ML, design exports, team plan
 docker-compose.yml       optional local PostgreSQL (or use the Supabase project instead)

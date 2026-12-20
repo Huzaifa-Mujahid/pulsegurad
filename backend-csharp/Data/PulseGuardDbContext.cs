@@ -89,8 +89,6 @@ public class PulseGuardDbContext(DbContextOptions<PulseGuardDbContext> options) 
             entity.ToTable("AlertSettings");
             entity.HasKey(a => a.UserId);
             entity.Property(a => a.EmailEnabled).IsRequired();
-            entity.Property(a => a.DiscordWebhookUrl).HasMaxLength(2048);
-            entity.Property(a => a.SlackWebhookUrl).HasMaxLength(2048);
             entity.Property(a => a.UpdatedAt).IsRequired();
             entity.HasOne(a => a.User)
                 .WithOne(u => u.AlertSettings)

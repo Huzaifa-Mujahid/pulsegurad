@@ -19,7 +19,7 @@ flowchart LR
     ENG -->|HTTP, DNS, ICMP, TLS| T[Monitored websites]
     API -->|internal API key| ML[Python FastAPI service]
     ML --> DB
-    API -->|SMTP, webhooks| AL[Email, Discord, Slack]
+    API -->|Resend API| AL[Email]
 ```
 
 | Part | Folder | Technology | Responsibility |
@@ -53,7 +53,7 @@ Controllers stay thin and call services. Only the monitoring engine writes `Ping
 | Monitors | Id, UserId, Name, Url, IntervalSeconds, Status, IsPublic, Slug, CreatedAt |
 | PingLogs | Id, MonitorId, Timestamp, LatencyMs, StatusCode, Success, Error, DnsMs, IcmpReachable, CertificateExpiresAt |
 | Incidents | Id, MonitorId, StartedAt, EndedAt, Reason |
-| AlertSettings | UserId (PK/FK), EmailEnabled, DiscordWebhookUrl, SlackWebhookUrl, UpdatedAt |
+| AlertSettings | UserId (PK/FK), EmailEnabled, UpdatedAt |
 
 `DnsMs`, `IcmpReachable` and `CertificateExpiresAt` are nullable extra signals added in Task 3
 (migration `AddPingCheckDetails`). Task 5 added `AlertSettings` (migration `AddAlertSettings`),
@@ -106,18 +106,16 @@ SignalR groups connections by user. After each check the backend sends the statu
 
 When an incident opens or closes, or an anomaly is reported, the alert service sends:
 
-- email through Gmail SMTP with an app password (until a domain is verified for a mail provider)
-- Discord and Slack webhooks, accepted only from official hosts
+- email through the Resend HTTP API (`POST https://api.resend.com/emails`, Bearer API key)
 
 Each event is sent once. A failing alert channel is logged and never stops monitoring.
 
 **Current state (Task 5):** incident open/close is implemented; anomaly alerts wait for Task 7–8.
 
-- **Queue:** `MonitoringEngine` enqueues one open alert when an incident opens and one close alert when the open incident closes into `AlertQueue` (bounded in-memory `Channel`, capacity 1000, drop-if-full). `AlertDispatcher` (`BackgroundService`) drains it and calls `AlertDeliveryService` off the monitoring path, so slow email/webhook calls cannot block checks.
-- **Channels:** per-user `AlertSettings` (`GET/PUT /api/alerts/settings`, `POST /api/alerts/test`). Email goes to the account email via `smtp.gmail.com:587` using server config `Gmail__Email` / `Gmail__AppPassword`; if unset, email is skipped and logged. Discord/Slack use the user's saved incoming webhook URLs with an `HttpClient` (10s timeout, no redirects).
-- **Official hosts only:** `WebhookUrlValidator` accepts HTTPS default-port URLs on exact hosts `discord.com`/`discordapp.com` (`/api/webhooks/{digits}/{token}` or `/api/v{n}/webhooks/...`) and `hooks.slack.com` (`/services/{token}/{token}/{token}`), rejecting userinfo, queries, fragments, look-alike suffixes and encoded separators; URLs are re-validated before every send.
-- **Send once, isolate failures:** each enabled/configured channel is attempted once per alert with no retries; failures are caught and logged per channel. Secrets and webhook URLs are never logged.
-- **Alert settings page:** `/alerts` in the React app configures email/webhooks, validates URLs client-side with the same rules, saves via the API and can send a per-channel test.
+- **Queue:** `MonitoringEngine` enqueues one open alert when an incident opens and one close alert when the open incident closes into `AlertQueue` (bounded in-memory `Channel`, capacity 1000, drop-if-full). `AlertDispatcher` (`BackgroundService`) drains it and calls `AlertDeliveryService` off the monitoring path, so slow Resend requests cannot block checks.
+- **Channels:** per-user `AlertSettings` (`GET/PUT /api/alerts/settings`, `POST /api/alerts/test`). Email goes to the account email via `ResendEmailSender` (`HttpClient` 10s timeout, no redirects) using server config `Resend__ApiKey` / `Resend__FromEmail` (optional `Resend__FromName`); if unset, email is skipped and logged. The `AlertSettings` table stores only the email toggle and `UpdatedAt`; Discord/Slack webhooks were removed.
+- **Send once, isolate failures:** each alert is attempted once with no retries; failures are caught and logged. Secrets and message contents are never logged.
+- **Alert settings page:** `/alerts` in the React app configures the email toggle, saves via the API and can send a test email.
 
 ## 8. ML service
 
@@ -175,7 +173,7 @@ Implemented in Task 6:
   (`{ "error": "Status page not found." }`). It exposes the public monitor's name/URL/current
   status, trailing 30-day uptime (all checks) and average latency (successful checks only), 30
   daily buckets, recent incidents (newest first, max 20) and `generatedAt`. It never exposes owner
-  emails, webhooks, alert settings or private monitors.
+  emails, alert settings or private monitors.
 - **Frontend:** public `/status/:slug` page (centered 760px layout, brand header + theme toggle,
   status banner, 30-day uptime bars, incident history, "Powered by PulseGuard" / UTC footer) with
   loading skeleton, 404 and error/retry states; polls every 60 seconds while visible. The monitor
@@ -196,13 +194,10 @@ Limits are enforced in the backend, never only in the UI. Pro is assigned manual
   from the stored `User.Plan` (`Free`: 5 monitors / 300s; `Pro`: 50 monitors / 30s). Creating a
   monitor over the cap or setting an interval below the plan minimum returns
   `400 { "error": "..." }`.
-- **Frontend (Task 9):** protected `/pricing` page linked from the sidebar (Pricing nav item and
-  the plan label in the sidebar footer) shows the current plan and monitor usage
-  (`X / max` from `/api/monitors/overview`), side-by-side Free/Pro comparison cards with the
-  current plan highlighted, and a plain note that Pro is assigned manually (no checkout or
-  invented prices). `MonitorFormModal` is plan-aware: Free exposes 5m/15m/30m/Custom with a 300s
-  minimum and default; Pro exposes 30s/1m/5m/Custom with a 30s minimum and default. Server-side
-  validation remains authoritative.
+- **Frontend (Task 9):** `MonitorFormModal` is plan-aware — Free exposes 5m/15m/30m/Custom with a
+  300s minimum and default; Pro exposes 30s/1m/5m/Custom with a 30s minimum and default. The
+  protected pricing page and sidebar Pricing link were removed from the UI. Server-side validation
+  remains authoritative.
 
 ## 11. Security
 

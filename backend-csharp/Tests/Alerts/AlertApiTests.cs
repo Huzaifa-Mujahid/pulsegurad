@@ -24,12 +24,6 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
         return (ApiTestHelpers.CreateAuthedClient(_factory, token), email, userId);
     }
 
-    private static string DiscordUrl(string token) =>
-        $"https://discord.com/api/webhooks/123456789012345678/{token}";
-
-    private static string SlackUrl(string token) =>
-        $"https://hooks.slack.com/services/T00000000/B00000000/{token}";
-
     [Fact]
     public async Task GetSettings_ReturnsDefaultsForNewUser()
     {
@@ -41,31 +35,25 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
 
         Assert.False(body.GetProperty("emailEnabled").GetBoolean());
         Assert.Equal(email, body.GetProperty("accountEmail").GetString());
-        Assert.True(body.GetProperty("smtpConfigured").GetBoolean());
-        Assert.Equal(JsonValueKind.Null, body.GetProperty("discordWebhookUrl").ValueKind);
-        Assert.Equal(JsonValueKind.Null, body.GetProperty("slackWebhookUrl").ValueKind);
+        Assert.True(body.GetProperty("emailConfigured").GetBoolean());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("updatedAt").ValueKind);
+
+        // Webhook settings were removed; responses must not expose those fields anymore.
+        Assert.False(body.TryGetProperty("discordWebhookUrl", out _));
+        Assert.False(body.TryGetProperty("slackWebhookUrl", out _));
+        Assert.False(body.TryGetProperty("smtpConfigured", out _));
     }
 
     [Fact]
-    public async Task UpdateSettings_TrimsOfficialUrls_PersistsAndIsolatesUsers()
+    public async Task UpdateSettings_PersistsEmailToggleAndIsolatesUsers()
     {
         var (clientA, _, userIdA) = await CreateUserAsync("alert-save-a");
         var (clientB, _, _) = await CreateUserAsync("alert-save-b");
-        var discord = DiscordUrl("abcdefghijklmnop");
-        var slack = SlackUrl("XXXXXXXXXXXXXXXXXXXXXXXX");
 
-        var update = await clientA.PutAsJsonAsync("/api/alerts/settings", new
-        {
-            emailEnabled = true,
-            discordWebhookUrl = $"  {discord}  ",
-            slackWebhookUrl = $"\t{slack}\n"
-        });
+        var update = await clientA.PutAsJsonAsync("/api/alerts/settings", new { emailEnabled = true });
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
         var saved = await ApiTestHelpers.ReadJsonAsync(update);
         Assert.True(saved.GetProperty("emailEnabled").GetBoolean());
-        Assert.Equal(discord, saved.GetProperty("discordWebhookUrl").GetString());
-        Assert.Equal(slack, saved.GetProperty("slackWebhookUrl").GetString());
         Assert.Equal(JsonValueKind.String, saved.GetProperty("updatedAt").ValueKind);
         Assert.False(string.IsNullOrWhiteSpace(saved.GetProperty("updatedAt").GetString()));
 
@@ -73,86 +61,33 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
         var loaded = await ApiTestHelpers.ReadJsonAsync(read);
         Assert.True(loaded.GetProperty("emailEnabled").GetBoolean());
-        Assert.Equal(discord, loaded.GetProperty("discordWebhookUrl").GetString());
-        Assert.Equal(slack, loaded.GetProperty("slackWebhookUrl").GetString());
+        Assert.Equal(saved.GetProperty("updatedAt").GetString(), loaded.GetProperty("updatedAt").GetString());
 
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<PulseGuardDbContext>();
             var row = await db.AlertSettings.AsNoTracking().SingleAsync(a => a.UserId == userIdA);
             Assert.True(row.EmailEnabled);
-            Assert.Equal(discord, row.DiscordWebhookUrl);
-            Assert.Equal(slack, row.SlackWebhookUrl);
         }
 
-        // Another user starts from defaults and never sees user A's webhook URLs.
+        // Another user starts from defaults and never sees user A's settings.
         var otherRead = await clientB.GetAsync("/api/alerts/settings");
         Assert.Equal(HttpStatusCode.OK, otherRead.StatusCode);
         var other = await ApiTestHelpers.ReadJsonAsync(otherRead);
         Assert.False(other.GetProperty("emailEnabled").GetBoolean());
-        Assert.Equal(JsonValueKind.Null, other.GetProperty("discordWebhookUrl").ValueKind);
-        Assert.Equal(JsonValueKind.Null, other.GetProperty("slackWebhookUrl").ValueKind);
+        Assert.Equal(JsonValueKind.Null, other.GetProperty("updatedAt").ValueKind);
 
-        // Blank webhook values clear channels (null in response).
-        var clear = await clientA.PutAsJsonAsync("/api/alerts/settings", new
+        var disable = await clientA.PutAsJsonAsync("/api/alerts/settings", new { emailEnabled = false });
+        Assert.Equal(HttpStatusCode.OK, disable.StatusCode);
+        var disabled = await ApiTestHelpers.ReadJsonAsync(disable);
+        Assert.False(disabled.GetProperty("emailEnabled").GetBoolean());
+
+        using (var scope = _factory.Services.CreateScope())
         {
-            emailEnabled = false,
-            discordWebhookUrl = "   ",
-            slackWebhookUrl = ""
-        });
-        Assert.Equal(HttpStatusCode.OK, clear.StatusCode);
-        var cleared = await ApiTestHelpers.ReadJsonAsync(clear);
-        Assert.False(cleared.GetProperty("emailEnabled").GetBoolean());
-        Assert.Equal(JsonValueKind.Null, cleared.GetProperty("discordWebhookUrl").ValueKind);
-        Assert.Equal(JsonValueKind.Null, cleared.GetProperty("slackWebhookUrl").ValueKind);
-    }
-
-    [Theory]
-    [InlineData("https://discord.com.evil.com/api/webhooks/123/abcdefgh", null)]
-    [InlineData("https://evil.com/api/webhooks/123/abcdefgh", null)]
-    [InlineData("http://discord.com/api/webhooks/123/abcdefgh", null)]
-    [InlineData("https://hooks.slack.com/services/T000/B000/XXXXXXXX", null)]
-    [InlineData(null, "https://hooks.slack.com.evil.com/services/T000/B000/XXXXXXXX")]
-    [InlineData(null, "https://evil.com/services/T000/B000/XXXXXXXX")]
-    [InlineData(null, "http://hooks.slack.com/services/T000/B000/XXXXXXXX")]
-    [InlineData(null, "https://discord.com/api/webhooks/123/abcdefgh")]
-    public async Task UpdateSettings_RejectsNonOfficialWebhookUrls(string? discord, string? slack)
-    {
-        var (client, _, _) = await CreateUserAsync("alert-invalid");
-
-        var response = await client.PutAsJsonAsync("/api/alerts/settings", new
-        {
-            emailEnabled = true,
-            discordWebhookUrl = discord,
-            slackWebhookUrl = slack
-        });
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var body = await ApiTestHelpers.ReadJsonAsync(response);
-        var message = body.GetProperty("error").GetString();
-        Assert.False(string.IsNullOrWhiteSpace(message));
-
-        // Rejected request must not have saved anything.
-        var read = await ApiTestHelpers.ReadJsonAsync(await client.GetAsync("/api/alerts/settings"));
-        Assert.False(read.GetProperty("emailEnabled").GetBoolean());
-        Assert.Equal(JsonValueKind.Null, read.GetProperty("discordWebhookUrl").ValueKind);
-        Assert.Equal(JsonValueKind.Null, read.GetProperty("slackWebhookUrl").ValueKind);
-    }
-
-    [Fact]
-    public async Task UpdateSettings_RejectsTooLongWebhookUrl()
-    {
-        var (client, _, _) = await CreateUserAsync("alert-long");
-        var response = await client.PutAsJsonAsync("/api/alerts/settings", new
-        {
-            emailEnabled = false,
-            discordWebhookUrl = "https://discord.com/api/webhooks/123/" + new string('a', 2100),
-            slackWebhookUrl = (string?)null
-        });
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var body = await ApiTestHelpers.ReadJsonAsync(response);
-        Assert.False(string.IsNullOrWhiteSpace(body.GetProperty("error").GetString()));
+            var db = scope.ServiceProvider.GetRequiredService<PulseGuardDbContext>();
+            var row = await db.AlertSettings.AsNoTracking().SingleAsync(a => a.UserId == userIdA);
+            Assert.False(row.EmailEnabled);
+        }
     }
 
     [Fact]
@@ -163,12 +98,7 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
         var get = await client.GetAsync("/api/alerts/settings");
         Assert.Equal(HttpStatusCode.Unauthorized, get.StatusCode);
 
-        var put = await client.PutAsJsonAsync("/api/alerts/settings", new
-        {
-            emailEnabled = true,
-            discordWebhookUrl = DiscordUrl("abcdefgh"),
-            slackWebhookUrl = SlackUrl("XXXXXXXX")
-        });
+        var put = await client.PutAsJsonAsync("/api/alerts/settings", new { emailEnabled = true });
         Assert.Equal(HttpStatusCode.Unauthorized, put.StatusCode);
 
         var test = await client.PostAsync("/api/alerts/test", null);
@@ -176,7 +106,7 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
     }
 
     [Fact]
-    public async Task TestAlert_WithNoChannelsConfigured_Returns400()
+    public async Task TestAlert_WithEmailDisabled_Returns400()
     {
         var (client, _, _) = await CreateUserAsync("alert-nochannels");
 
@@ -188,18 +118,11 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
     }
 
     [Fact]
-    public async Task TestAlert_SendsOncePerConfiguredChannel_AndReturnsPerChannelResults()
+    public async Task TestAlert_WithEmailEnabled_SendsOneEmailAndReturnsResult()
     {
-        var (client, email, _) = await CreateUserAsync("alert-test-all");
-        var discord = DiscordUrl("e2eDiscordToken_" + Guid.NewGuid().ToString("N"));
-        var slack = SlackUrl("e2eSlackToken" + Guid.NewGuid().ToString("N"));
+        var (client, email, _) = await CreateUserAsync("alert-test-email");
 
-        var save = await client.PutAsJsonAsync("/api/alerts/settings", new
-        {
-            emailEnabled = true,
-            discordWebhookUrl = discord,
-            slackWebhookUrl = slack
-        });
+        var save = await client.PutAsJsonAsync("/api/alerts/settings", new { emailEnabled = true });
         Assert.Equal(HttpStatusCode.OK, save.StatusCode);
 
         var response = await client.PostAsync("/api/alerts/test", null);
@@ -207,86 +130,47 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
         var body = await ApiTestHelpers.ReadJsonAsync(response);
         var results = body.GetProperty("results").EnumerateArray().ToList();
 
-        Assert.Equal(3, results.Count);
-        Assert.Equal(["email", "discord", "slack"], results.Select(r => r.GetProperty("channel").GetString()));
-
-        var emailResult = results.Single(r => r.GetProperty("channel").GetString() == "email");
+        var emailResult = Assert.Single(results);
+        Assert.Equal("email", emailResult.GetProperty("channel").GetString());
         Assert.True(emailResult.GetProperty("sent").GetBoolean());
         Assert.Contains(email, emailResult.GetProperty("detail").GetString());
         Assert.Equal(JsonValueKind.Null, emailResult.GetProperty("error").ValueKind);
 
-        var discordResult = results.Single(r => r.GetProperty("channel").GetString() == "discord");
-        Assert.True(discordResult.GetProperty("sent").GetBoolean());
-        Assert.Contains("Discord", discordResult.GetProperty("detail").GetString());
-
-        var slackResult = results.Single(r => r.GetProperty("channel").GetString() == "slack");
-        Assert.True(slackResult.GetProperty("sent").GetBoolean());
-        Assert.Contains("Slack", slackResult.GetProperty("detail").GetString());
-
-        // Exactly one message per configured channel with the expected payloads.
         var sentEmail = Assert.Single(_factory.EmailSender.Sent, m => m.To == email);
         Assert.Equal("[PulseGuard] Test alert", sentEmail.Subject);
         Assert.Contains("test alert", sentEmail.Body, StringComparison.OrdinalIgnoreCase);
-
-        var sentDiscord = Assert.Single(_factory.WebhookSender.DiscordSent, m => m.Url == discord);
-        Assert.Contains("test alert", sentDiscord.Content, StringComparison.OrdinalIgnoreCase);
-
-        var sentSlack = Assert.Single(_factory.WebhookSender.SlackSent, m => m.Url == slack);
-        Assert.Contains("test alert", sentSlack.Content, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task TestAlert_OneFailingChannel_DoesNotStopOthers()
+    public async Task TestAlert_WhenEmailSendFails_ReturnsFailedResult()
     {
-        var (client, email, _) = await CreateUserAsync("alert-test-partial");
-        var discord = DiscordUrl("failDiscordToken" + Guid.NewGuid().ToString("N"));
-        var slack = SlackUrl("okSlackToken" + Guid.NewGuid().ToString("N"));
-
-        var save = await client.PutAsJsonAsync("/api/alerts/settings", new
-        {
-            emailEnabled = true,
-            discordWebhookUrl = discord,
-            slackWebhookUrl = slack
-        });
+        var (client, _, _) = await CreateUserAsync("alert-test-failure");
+        var save = await client.PutAsJsonAsync("/api/alerts/settings", new { emailEnabled = true });
         Assert.Equal(HttpStatusCode.OK, save.StatusCode);
 
-        _factory.WebhookSender.FailDiscordWith = new InvalidOperationException("discord is down");
+        _factory.EmailSender.FailWith = new InvalidOperationException("resend unavailable");
         try
         {
             var response = await client.PostAsync("/api/alerts/test", null);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            var results = (await ApiTestHelpers.ReadJsonAsync(response))
-                .GetProperty("results").EnumerateArray().ToList();
+            var result = Assert.Single(
+                (await ApiTestHelpers.ReadJsonAsync(response)).GetProperty("results").EnumerateArray());
 
-            var emailResult = results.Single(r => r.GetProperty("channel").GetString() == "email");
-            Assert.True(emailResult.GetProperty("sent").GetBoolean());
-
-            var discordResult = results.Single(r => r.GetProperty("channel").GetString() == "discord");
-            Assert.False(discordResult.GetProperty("sent").GetBoolean());
-            Assert.False(string.IsNullOrWhiteSpace(discordResult.GetProperty("error").GetString()));
-
-            var slackResult = results.Single(r => r.GetProperty("channel").GetString() == "slack");
-            Assert.True(slackResult.GetProperty("sent").GetBoolean());
-
-            Assert.Contains(_factory.EmailSender.Sent, m => m.To == email);
-            Assert.Contains(_factory.WebhookSender.SlackSent, m => m.Url == slack);
+            Assert.Equal("email", result.GetProperty("channel").GetString());
+            Assert.False(result.GetProperty("sent").GetBoolean());
+            Assert.False(string.IsNullOrWhiteSpace(result.GetProperty("error").GetString()));
         }
         finally
         {
-            _factory.WebhookSender.FailDiscordWith = null;
+            _factory.EmailSender.FailWith = null;
         }
     }
 
     [Fact]
-    public async Task TestAlert_EmailEnabledWithoutServerSmtp_ReportsChannelFailure()
+    public async Task TestAlert_EmailEnabledWithoutServerResend_ReportsChannelFailure()
     {
-        var (client, _, _) = await CreateUserAsync("alert-test-smtp-missing");
-        var save = await client.PutAsJsonAsync("/api/alerts/settings", new
-        {
-            emailEnabled = true,
-            discordWebhookUrl = (string?)null,
-            slackWebhookUrl = (string?)null
-        });
+        var (client, _, _) = await CreateUserAsync("alert-test-resend-missing");
+        var save = await client.PutAsJsonAsync("/api/alerts/settings", new { emailEnabled = true });
         Assert.Equal(HttpStatusCode.OK, save.StatusCode);
 
         var original = _factory.EmailSender.IsConfigured;
@@ -300,7 +184,7 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
             var emailResult = Assert.Single(results);
             Assert.Equal("email", emailResult.GetProperty("channel").GetString());
             Assert.False(emailResult.GetProperty("sent").GetBoolean());
-            Assert.Contains("Gmail SMTP", emailResult.GetProperty("error").GetString());
+            Assert.Contains("Resend", emailResult.GetProperty("error").GetString());
         }
         finally
         {

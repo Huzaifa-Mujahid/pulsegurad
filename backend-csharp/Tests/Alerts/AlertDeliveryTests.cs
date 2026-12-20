@@ -23,7 +23,7 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
         return (userId, email);
     }
 
-    private async Task SaveSettingsAsync(Guid userId, bool emailEnabled, string? discord, string? slack)
+    private async Task SaveSettingsAsync(Guid userId, bool emailEnabled)
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PulseGuardDbContext>();
@@ -31,8 +31,6 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
         {
             UserId = userId,
             EmailEnabled = emailEnabled,
-            DiscordWebhookUrl = discord,
-            SlackWebhookUrl = slack,
             UpdatedAt = DateTimeOffset.UtcNow
         });
         await db.SaveChangesAsync();
@@ -44,12 +42,6 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
         var delivery = scope.ServiceProvider.GetRequiredService<AlertDeliveryService>();
         await delivery.DeliverIncidentAlertAsync(notification);
     }
-
-    private static string DiscordUrl(string token) =>
-        $"https://discord.com/api/webhooks/987654321098765432/{token}";
-
-    private static string SlackUrl(string token) =>
-        $"https://hooks.slack.com/services/T11111111/B22222222/{token}";
 
     private static AlertNotification Notification(
         Guid userId,
@@ -72,12 +64,10 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
             durationSeconds);
 
     [Fact]
-    public async Task DeliverIncidentAlert_OpenThenClose_SendsOnceToEachChannel()
+    public async Task DeliverIncidentAlert_OpenThenClose_SendsOneEmailPerTransition()
     {
         var (userId, email) = await CreateUserAsync("deliver-once");
-        var discord = DiscordUrl("onceDiscord" + Guid.NewGuid().ToString("N"));
-        var slack = SlackUrl("onceSlack" + Guid.NewGuid().ToString("N"));
-        await SaveSettingsAsync(userId, true, discord, slack);
+        await SaveSettingsAsync(userId, emailEnabled: true);
         var monitorId = Guid.NewGuid();
 
         await DeliverAsync(Notification(userId, AlertEventType.IncidentOpened, monitorId));
@@ -96,35 +86,16 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
         Assert.Contains("UTC", emails[0].Body);
         Assert.Equal("[PulseGuard] Incident resolved: Zoverex Production API is back up", emails[1].Subject);
         Assert.Contains("Duration: 8m 0s", emails[1].Body);
-
-        var discordMessages = _factory.WebhookSender.DiscordSent.Where(m => m.Url == discord).ToList();
-        Assert.Equal(2, discordMessages.Count);
-        Assert.Contains("Incident OPENED", discordMessages[0].Content);
-        Assert.Contains("Zoverex Production API", discordMessages[0].Content);
-        Assert.Contains("https://api.zoverex.com/health", discordMessages[0].Content);
-        Assert.Contains("Reason:", discordMessages[0].Content);
-        Assert.Contains("Incident RESOLVED", discordMessages[1].Content);
-        Assert.Contains("Duration: 8m 0s", discordMessages[1].Content);
-
-        var slackMessages = _factory.WebhookSender.SlackSent.Where(m => m.Url == slack).ToList();
-        Assert.Equal(2, slackMessages.Count);
-        Assert.Contains("Incident OPENED", slackMessages[0].Content);
-        Assert.Contains("Incident RESOLVED", slackMessages[1].Content);
     }
 
     [Fact]
-    public async Task DeliverIncidentAlert_FailingChannels_DoNotStopOthersOrThrow()
+    public async Task DeliverIncidentAlert_FailingEmail_IsSwallowedAndNotRetried()
     {
         var (userId, email) = await CreateUserAsync("deliver-failure");
-        var discord = DiscordUrl("failDiscord" + Guid.NewGuid().ToString("N"));
-        var slack = SlackUrl("stillWorksSlack" + Guid.NewGuid().ToString("N"));
-        await SaveSettingsAsync(userId, true, discord, slack);
+        await SaveSettingsAsync(userId, emailEnabled: true);
 
-        var emailBefore = _factory.EmailSender.Attempts;
-        var discordBefore = _factory.WebhookSender.DiscordAttempts;
-        var slackBefore = _factory.WebhookSender.SlackAttempts;
-        _factory.EmailSender.FailWith = new InvalidOperationException("smtp unavailable");
-        _factory.WebhookSender.FailDiscordWith = new InvalidOperationException("discord rejected");
+        var attemptsBefore = _factory.EmailSender.Attempts;
+        _factory.EmailSender.FailWith = new InvalidOperationException("resend unavailable");
         try
         {
             await DeliverAsync(Notification(userId, AlertEventType.IncidentOpened, Guid.NewGuid()));
@@ -132,83 +103,92 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
         finally
         {
             _factory.EmailSender.FailWith = null;
-            _factory.WebhookSender.FailDiscordWith = null;
         }
 
-        // All three channels were attempted independently; the failing ones were swallowed.
-        Assert.Equal(emailBefore + 1, _factory.EmailSender.Attempts);
-        Assert.Equal(discordBefore + 1, _factory.WebhookSender.DiscordAttempts);
-        Assert.Equal(slackBefore + 1, _factory.WebhookSender.SlackAttempts);
+        Assert.Equal(attemptsBefore + 1, _factory.EmailSender.Attempts);
         Assert.DoesNotContain(_factory.EmailSender.Sent, m => m.To == email);
-        Assert.DoesNotContain(_factory.WebhookSender.DiscordSent, m => m.Url == discord);
-        Assert.Contains(_factory.WebhookSender.SlackSent, m => m.Url == slack);
     }
 
     [Fact]
-    public async Task DeliverIncidentAlert_SkipsDisabledChannels()
+    public async Task DeliverIncidentAlert_SkipsWhenEmailDisabled()
     {
         var (userId, email) = await CreateUserAsync("deliver-disabled");
-        var slack = SlackUrl("disabledSlack" + Guid.NewGuid().ToString("N"));
-        await SaveSettingsAsync(userId, emailEnabled: false, discord: null, slack: slack);
+        await SaveSettingsAsync(userId, emailEnabled: false);
 
-        var emailBefore = _factory.EmailSender.Attempts;
-        var slackBefore = _factory.WebhookSender.SlackAttempts;
-
+        var attemptsBefore = _factory.EmailSender.Attempts;
         await DeliverAsync(Notification(userId, AlertEventType.IncidentOpened, Guid.NewGuid()));
 
-        Assert.Equal(emailBefore, _factory.EmailSender.Attempts);
-        Assert.DoesNotContain(_factory.EmailSender.Sent, m => m.To == email);
-        Assert.Equal(slackBefore + 1, _factory.WebhookSender.SlackAttempts);
-        Assert.Contains(_factory.WebhookSender.SlackSent, m => m.Url == slack);
-    }
-
-    [Fact]
-    public async Task DeliverIncidentAlert_IgnoresInvalidStoredWebhookUrls()
-    {
-        var (userId, email) = await CreateUserAsync("deliver-invalid");
-        var evilDiscord = "https://discord.com.evil.com/api/webhooks/123/abcdefgh";
-        var evilSlack = "https://hooks.slack.com.evil.com/services/T1/B2/XXXXXXXX";
-        await SaveSettingsAsync(userId, emailEnabled: false, discord: evilDiscord, slack: evilSlack);
-
-        var discordBefore = _factory.WebhookSender.DiscordAttempts;
-        var slackBefore = _factory.WebhookSender.SlackAttempts;
-
-        await DeliverAsync(Notification(userId, AlertEventType.IncidentOpened, Guid.NewGuid()));
-
-        Assert.Equal(discordBefore, _factory.WebhookSender.DiscordAttempts);
-        Assert.Equal(slackBefore, _factory.WebhookSender.SlackAttempts);
-        Assert.DoesNotContain(_factory.WebhookSender.DiscordSent, m => m.Url == evilDiscord);
-        Assert.DoesNotContain(_factory.WebhookSender.SlackSent, m => m.Url == evilSlack);
+        Assert.Equal(attemptsBefore, _factory.EmailSender.Attempts);
         Assert.DoesNotContain(_factory.EmailSender.Sent, m => m.To == email);
     }
 
     [Fact]
-    public async Task SendTest_IgnoresInvalidStoredWebhookUrls_AndReportsPerChannelFailures()
+    public async Task DeliverIncidentAlert_SkipsWhenResendIsNotConfigured()
     {
-        var (userId, _) = await CreateUserAsync("deliver-test-invalid");
-        await SaveSettingsAsync(
-            userId,
-            emailEnabled: false,
-            discord: "https://evil.example/api/webhooks/123/abcdefgh",
-            slack: "http://hooks.slack.com/services/T1/B2/XXXXXXXX");
+        var (userId, email) = await CreateUserAsync("deliver-unconfigured");
+        await SaveSettingsAsync(userId, emailEnabled: true);
+
+        var original = _factory.EmailSender.IsConfigured;
+        var attemptsBefore = _factory.EmailSender.Attempts;
+        _factory.EmailSender.IsConfigured = false;
+        try
+        {
+            await DeliverAsync(Notification(userId, AlertEventType.IncidentOpened, Guid.NewGuid()));
+        }
+        finally
+        {
+            _factory.EmailSender.IsConfigured = original;
+        }
+
+        Assert.Equal(attemptsBefore, _factory.EmailSender.Attempts);
+        Assert.DoesNotContain(_factory.EmailSender.Sent, m => m.To == email);
+    }
+
+    [Fact]
+    public async Task SendTest_WhenEmailDisabled_ReturnsNoChannels()
+    {
+        var (userId, _) = await CreateUserAsync("deliver-test-disabled");
+        await SaveSettingsAsync(userId, emailEnabled: false);
 
         using var scope = _factory.Services.CreateScope();
         var delivery = scope.ServiceProvider.GetRequiredService<AlertDeliveryService>();
         var outcome = await delivery.SendTestAsync(userId);
 
-        Assert.Equal(AlertTestStatus.Ok, outcome.Status);
-        Assert.Equal(2, outcome.Results.Count);
-        Assert.All(outcome.Results, r => Assert.False(r.Sent));
-        Assert.All(outcome.Results, r => Assert.False(string.IsNullOrWhiteSpace(r.Error)));
-        Assert.Equal(["discord", "slack"], outcome.Results.Select(r => r.Channel));
+        Assert.Equal(AlertTestStatus.NoChannels, outcome.Status);
+        Assert.Empty(outcome.Results);
+        Assert.Contains("Enable email", outcome.Error);
+    }
+
+    [Fact]
+    public async Task SendTest_WhenEmailSendFails_ReturnsFailedResult()
+    {
+        var (userId, _) = await CreateUserAsync("deliver-test-failure");
+        await SaveSettingsAsync(userId, emailEnabled: true);
+
+        _factory.EmailSender.FailWith = new InvalidOperationException("resend unavailable");
+        try
+        {
+            using var scope = _factory.Services.CreateScope();
+            var delivery = scope.ServiceProvider.GetRequiredService<AlertDeliveryService>();
+            var outcome = await delivery.SendTestAsync(userId);
+
+            Assert.Equal(AlertTestStatus.Ok, outcome.Status);
+            var result = Assert.Single(outcome.Results);
+            Assert.Equal("email", result.Channel);
+            Assert.False(result.Sent);
+            Assert.False(string.IsNullOrWhiteSpace(result.Error));
+        }
+        finally
+        {
+            _factory.EmailSender.FailWith = null;
+        }
     }
 
     [Fact]
     public async Task AlertQueue_BackgroundDispatcherDeliversWithoutBlockingCaller()
     {
         var (userId, email) = await CreateUserAsync("deliver-queued");
-        var discord = DiscordUrl("queuedDiscord" + Guid.NewGuid().ToString("N"));
-        await SaveSettingsAsync(userId, emailEnabled: true, discord: discord, slack: null);
+        await SaveSettingsAsync(userId, emailEnabled: true);
 
         // Make the fake email send slow: enqueueing must still complete immediately.
         _factory.EmailSender.Delay = TimeSpan.FromMilliseconds(150);
@@ -224,19 +204,16 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
 
             var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
             while (DateTimeOffset.UtcNow < deadline
-                   && !_factory.EmailSender.Sent.Any(m => m.To == email)
-                   && !_factory.WebhookSender.DiscordSent.Any(m => m.Url == discord))
+                   && !_factory.EmailSender.Sent.Any(m => m.To == email))
             {
                 await Task.Delay(25);
             }
 
             Assert.Contains(_factory.EmailSender.Sent, m => m.To == email);
-            Assert.Contains(_factory.WebhookSender.DiscordSent, m => m.Url == discord);
 
             // Give the dispatcher a moment; each alert is delivered once, never retried/repeated.
             await Task.Delay(250);
             Assert.Single(_factory.EmailSender.Sent, m => m.To == email);
-            Assert.Single(_factory.WebhookSender.DiscordSent, m => m.Url == discord);
         }
         finally
         {

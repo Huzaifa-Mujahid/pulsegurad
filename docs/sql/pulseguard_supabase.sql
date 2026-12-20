@@ -110,3 +110,13 @@ VALUES ('20261219190117_AddMonitorSlug', '10.0.16');
 
 COMMIT;
 
+START TRANSACTION;
+ALTER TABLE "AlertSettings" DROP COLUMN "DiscordWebhookUrl";
+
+ALTER TABLE "AlertSettings" DROP COLUMN "SlackWebhookUrl";
+
+INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+VALUES ('20261220180554_RemoveAlertWebhooks', '10.0.16');
+
+COMMIT;
+

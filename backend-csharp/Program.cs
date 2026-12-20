@@ -104,17 +104,16 @@ builder.Services.AddSignalR()
     });
 builder.Services.AddSingleton<IMonitorEventPublisher, SignalRMonitorEventPublisher>();
 
-// Alerts (Task 5): Gmail SMTP + official Discord/Slack webhooks, delivered off the monitoring path.
-builder.Services.AddOptions<GmailOptions>()
+// Alerts (Task 5): Resend transactional email, delivered off the monitoring path.
+builder.Services.AddOptions<ResendOptions>()
     .Configure<IConfiguration>((options, configuration) =>
-        configuration.GetSection(GmailOptions.SectionName).Bind(options));
-builder.Services.AddSingleton<IEmailAlertSender, GmailSmtpEmailSender>();
-builder.Services.AddHttpClient(HttpWebhookAlertSender.HttpClientName, client =>
+        configuration.GetSection(ResendOptions.SectionName).Bind(options));
+builder.Services.AddHttpClient(ResendEmailSender.HttpClientName, client =>
     {
         client.Timeout = TimeSpan.FromSeconds(10);
     })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-builder.Services.AddSingleton<IAlertWebhookSender, HttpWebhookAlertSender>();
+builder.Services.AddSingleton<IEmailAlertSender, ResendEmailSender>();
 builder.Services.AddSingleton<IAlertQueue, AlertQueue>();
 builder.Services.AddHostedService<AlertDispatcher>();
 

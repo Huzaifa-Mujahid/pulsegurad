@@ -27,16 +27,8 @@ namespace PulseGuard.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("DiscordWebhookUrl")
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
-
                     b.Property<bool>("EmailEnabled")
                         .HasColumnType("boolean");
-
-                    b.Property<string>("SlackWebhookUrl")
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

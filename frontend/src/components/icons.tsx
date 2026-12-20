@@ -212,12 +212,3 @@ export function ExternalLinkIcon(props: IconProps) {
     </Icon>
   );
 }
-
-export function TagIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M2.5 8.4V4a1.5 1.5 0 0 1 1.5-1.5h4.4a1 1 0 0 1 .7.3l4.1 4.1a1 1 0 0 1 0 1.4l-4.4 4.4a1 1 0 0 1-1.4 0L2.8 9.1a1 1 0 0 1-.3-.7Z" />
-      <path d="M5.6 5.6h.01" />
-    </Icon>
-  );
-}

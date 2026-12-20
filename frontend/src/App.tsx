@@ -7,7 +7,6 @@ import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { MonitorDetailPage } from './pages/MonitorDetailPage';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { PricingPage } from './pages/PricingPage';
 import { PublicStatusPage } from './pages/PublicStatusPage';
 import { RegisterPage } from './pages/RegisterPage';
 
@@ -44,7 +43,6 @@ export default function App() {
             <Route index element={<DashboardPage />} />
             <Route path="monitors/:id" element={<MonitorDetailPage />} />
             <Route path="alerts" element={<AlertSettingsPage />} />
-            <Route path="pricing" element={<PricingPage />} />
           </Route>
         </Route>
 

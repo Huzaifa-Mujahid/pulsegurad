@@ -29,9 +29,9 @@ public sealed record AlertSettingsResult(
 }
 
 /// <summary>Reads and updates the logged-in user's alert preferences. User-scoped only.</summary>
-public sealed class AlertSettingsService(PulseGuardDbContext db, IOptions<GmailOptions> gmailOptions)
+public sealed class AlertSettingsService(PulseGuardDbContext db, IOptions<ResendOptions> resendOptions)
 {
-    private readonly GmailOptions _gmail = gmailOptions.Value;
+    private readonly ResendOptions _resend = resendOptions.Value;
 
     /// <summary>Returns the user's settings, creating none; null when the account no longer exists.</summary>
     public async Task<AlertSettingsResponse?> GetAsync(Guid userId, CancellationToken ct = default)
@@ -58,26 +58,6 @@ public sealed class AlertSettingsService(PulseGuardDbContext db, IOptions<GmailO
         UpdateAlertSettingsRequest request,
         CancellationToken ct = default)
     {
-        var discord = NormalizeWebhook(request.DiscordWebhookUrl);
-        if (discord is not null)
-        {
-            var error = WebhookUrlValidator.ValidateDiscord(discord);
-            if (error is not null)
-            {
-                return AlertSettingsResult.BadRequest(error);
-            }
-        }
-
-        var slack = NormalizeWebhook(request.SlackWebhookUrl);
-        if (slack is not null)
-        {
-            var error = WebhookUrlValidator.ValidateSlack(slack);
-            if (error is not null)
-            {
-                return AlertSettingsResult.BadRequest(error);
-            }
-        }
-
         var userEmail = await db.Users
             .AsNoTracking()
             .Where(u => u.Id == userId)
@@ -96,8 +76,6 @@ public sealed class AlertSettingsService(PulseGuardDbContext db, IOptions<GmailO
         }
 
         settings.EmailEnabled = request.EmailEnabled;
-        settings.DiscordWebhookUrl = discord;
-        settings.SlackWebhookUrl = slack;
         settings.UpdatedAt = DateTimeOffset.UtcNow;
 
         await db.SaveChangesAsync(ct);
@@ -108,18 +86,6 @@ public sealed class AlertSettingsService(PulseGuardDbContext db, IOptions<GmailO
         new(
             EmailEnabled: settings?.EmailEnabled ?? false,
             AccountEmail: accountEmail,
-            SmtpConfigured: _gmail.IsConfigured,
-            DiscordWebhookUrl: settings?.DiscordWebhookUrl,
-            SlackWebhookUrl: settings?.SlackWebhookUrl,
+            EmailConfigured: _resend.IsConfigured,
             UpdatedAt: settings?.UpdatedAt);
-
-    private static string? NormalizeWebhook(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        return value.Trim();
-    }
 }

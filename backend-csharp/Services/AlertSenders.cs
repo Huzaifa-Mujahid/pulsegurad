@@ -1,5 +1,4 @@
-using System.Net;
-using System.Net.Mail;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -14,21 +13,15 @@ public interface IEmailAlertSender
     Task SendAsync(string toEmail, string subject, string body, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Posts alert messages to Discord and Slack incoming webhooks. Swapped for a fake in tests.</summary>
-public interface IAlertWebhookSender
+/// <summary>Sends alert emails through the Resend HTTP API using configuration from ResendOptions.</summary>
+public sealed class ResendEmailSender(
+    IHttpClientFactory httpClientFactory,
+    IOptions<ResendOptions> options) : IEmailAlertSender
 {
-    Task SendDiscordAsync(string webhookUrl, string content, CancellationToken cancellationToken = default);
+    public const string HttpClientName = "Resend";
+    public static readonly Uri EmailsEndpoint = new("https://api.resend.com/emails");
 
-    Task SendSlackAsync(string webhookUrl, string content, CancellationToken cancellationToken = default);
-}
-
-/// <summary>Sends alert emails through Gmail SMTP using an app password from configuration.</summary>
-public sealed class GmailSmtpEmailSender(IOptions<GmailOptions> options) : IEmailAlertSender
-{
-    public const string GmailHost = "smtp.gmail.com";
-    public const int GmailPort = 587;
-
-    private readonly GmailOptions _options = options.Value;
+    private readonly ResendOptions _options = options.Value;
 
     public bool IsConfigured => _options.IsConfigured;
 
@@ -41,86 +34,23 @@ public sealed class GmailSmtpEmailSender(IOptions<GmailOptions> options) : IEmai
         if (!IsConfigured)
         {
             throw new InvalidOperationException(
-                "Gmail SMTP is not configured. Set Gmail__Email and Gmail__AppPassword.");
+                "Resend is not configured. Set Resend__ApiKey and Resend__FromEmail.");
         }
 
-        using var message = new MailMessage
+        var payload = new
         {
-            From = new MailAddress(_options.EffectiveEmail),
-            Subject = subject,
-            Body = body,
-            IsBodyHtml = false
+            from = _options.EffectiveFrom,
+            to = new[] { toEmail.Trim() },
+            subject,
+            text = body
         };
-        message.To.Add(new MailAddress(toEmail.Trim()));
-
-        using var client = new SmtpClient(GmailHost, GmailPort)
-        {
-            EnableSsl = true,
-            UseDefaultCredentials = false,
-            Credentials = new NetworkCredential(_options.EffectiveEmail, _options.EffectiveAppPassword),
-            DeliveryMethod = SmtpDeliveryMethod.Network,
-            Timeout = 10_000
-        };
-
-        await client.SendMailAsync(message, cancellationToken);
-    }
-}
-
-/// <summary>Posts JSON payloads to validated official Discord/Slack webhook URLs.</summary>
-public sealed class HttpWebhookAlertSender(
-    IHttpClientFactory httpClientFactory,
-    ILogger<HttpWebhookAlertSender> logger) : IAlertWebhookSender
-{
-    public const string HttpClientName = "AlertWebhooks";
-    private const int MaxContentLength = 1800;
-
-    public async Task SendDiscordAsync(
-        string webhookUrl,
-        string content,
-        CancellationToken cancellationToken = default)
-    {
-        var error = WebhookUrlValidator.ValidateDiscord(webhookUrl);
-        if (error is not null)
-        {
-            throw new InvalidOperationException(error);
-        }
-
-        await PostAsync(
-            webhookUrl.Trim(),
-            new { content = Truncate(content, MaxContentLength) },
-            "Discord",
-            cancellationToken);
-    }
-
-    public async Task SendSlackAsync(
-        string webhookUrl,
-        string content,
-        CancellationToken cancellationToken = default)
-    {
-        var error = WebhookUrlValidator.ValidateSlack(webhookUrl);
-        if (error is not null)
-        {
-            throw new InvalidOperationException(error);
-        }
-
-        await PostAsync(
-            webhookUrl.Trim(),
-            new { text = Truncate(content, MaxContentLength) },
-            "Slack",
-            cancellationToken);
-    }
-
-    private async Task PostAsync(
-        string webhookUrl,
-        object payload,
-        string channel,
-        CancellationToken cancellationToken)
-    {
         var json = JsonSerializer.Serialize(payload);
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(webhookUrl, UriKind.Absolute))
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, EmailsEndpoint)
         {
             Content = new StringContent(json, Encoding.UTF8, "application/json")
         };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.EffectiveApiKey);
 
         var client = httpClientFactory.CreateClient(HttpClientName);
         using var response = await client.SendAsync(
@@ -130,15 +60,8 @@ public sealed class HttpWebhookAlertSender(
 
         if (!response.IsSuccessStatusCode)
         {
-            logger.LogWarning(
-                "{Channel} webhook rejected an alert with HTTP {StatusCode}.",
-                channel,
-                (int)response.StatusCode);
             throw new InvalidOperationException(
-                $"{channel} webhook returned HTTP {(int)response.StatusCode}.");
+                $"Resend rejected the alert email with HTTP {(int)response.StatusCode}.");
         }
     }
-
-    private static string Truncate(string value, int maxLength) =>
-        value.Length <= maxLength ? value : value[..maxLength];
 }

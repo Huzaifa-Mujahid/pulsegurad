@@ -4,12 +4,12 @@
 > (ISO-8601, e.g. `2026-12-16T10:15:30.1234567+00:00`).
 > Enums (`plan`, `status`) are serialized as **strings**. Task 3 added the monitoring engine;
 > Task 4 added the dashboard/detail read endpoints and CORS for the React frontend; Task 5 added
-> alert settings/test endpoints, incident alerts (Gmail SMTP, Discord, Slack) and the SignalR hub;
+> alert settings/test endpoints, Resend incident email alerts and the SignalR hub;
 > Task 6 added monitor search (DomainTrie), the monitor `slug` (migration `AddMonitorSlug`) and the
 > unauthenticated `GET /api/status/{slug}` public status page endpoint; Task 7 added ML latency anomaly
 > detection via the internal Python service; Task 8 added weekly PDF/PNG reports rendered by the
-> same ML service; Task 9 enforces Free/Pro plan limits in the backend and adds the `/pricing`
-> plan comparison UI. Supabase Auth replaced local register/login/password storage (see Auth below).
+> same ML service; Task 9 enforces Free/Pro plan limits in the backend (the former `/pricing`
+> page was removed). Supabase Auth replaced local register/login/password storage (see Auth below).
 
 ## Conventions
 
@@ -228,45 +228,34 @@
 {
   "emailEnabled": false,
   "accountEmail": "huzaifa.offcial.dev@gmail.com",
-  "smtpConfigured": false,
-  "discordWebhookUrl": null,
-  "slackWebhookUrl": null,
+  "emailConfigured": false,
   "updatedAt": null
 }
 ```
 - `accountEmail` is the logged-in user's email (alerts are sent there when email is enabled).
-- `smtpConfigured` reflects server config (`Gmail__Email` + `Gmail__AppPassword`); the app password is
+- `emailConfigured` reflects server config (`Resend__ApiKey` + `Resend__FromEmail`); the API key is
   never returned.
-- `discordWebhookUrl` / `slackWebhookUrl` are stored per user and are `null` when off; `updatedAt`
-  is the last save time (`null` until first saved).
+- `updatedAt` is the last save time (`null` until first saved).
 
 **UpdateAlertSettingsRequest** (Task 5)
 ```json
 {
-  "emailEnabled": true,
-  "discordWebhookUrl": "https://discord.com/api/webhooks/123456789012345678/abc...",
-  "slackWebhookUrl": "https://hooks.slack.com/services/T00000000/B00000000/XXXX..."
+  "emailEnabled": true
 }
 ```
-- Blank/whitespace webhook values clear that channel (`null`). Discord accepts only
-  `https://discord.com/api/webhooks/{digits}/{token}` or
-  `https://discord.com/api/v{n}/webhooks/{digits}/{token}` (also `discordapp.com`); Slack accepts
-  only `https://hooks.slack.com/services/{token}/{token}/{token}`. HTTPS only, default port, no
-  userinfo/query/fragment and no look-alike hosts.
+- Only the email toggle is stored; alert webhooks (Discord/Slack) were removed.
 
 **AlertChannelResult** / **AlertTestResponse** (Task 5)
 ```json
 {
   "results": [
-    { "channel": "email", "sent": false, "detail": null, "error": "Gmail SMTP is not configured on the server. Set Gmail__Email and Gmail__AppPassword." },
-    { "channel": "discord", "sent": true, "detail": "Discord webhook accepted the test message.", "error": null },
-    { "channel": "slack", "sent": true, "detail": "Slack webhook accepted the test message.", "error": null }
+    { "channel": "email", "sent": false, "detail": null, "error": "Resend is not configured on the server. Set Resend__ApiKey and Resend__FromEmail." }
   ]
 }
 ```
-- `channel` is `"email" | "discord" | "slack"`. Only enabled/configured channels are attempted.
-- Each channel succeeds or fails independently; a failure is reported in `error` without failing
-  the others (`sent: false`). `detail` is a short human-readable note on success.
+- `channel` is `"email"`. The test email is attempted only when email alerts are enabled.
+- Success returns `sent: true` with a short `detail`; failure returns `sent: false` with `error`
+  inside a `200 OK` response.
 
 **MonitorCheckedEvent** (SignalR `monitorChecked`)
 ```json
@@ -465,7 +454,7 @@ service with the internal API key and maps the result to `MonitorAnomaliesRespon
 ### `GET /api/status/{slug}`
 Unauthenticated public status page data for one monitor marked `isPublic = true`. Unknown slugs
 and private monitors return `404` (indistinguishable, so private monitors cannot be probed). The
-payload never contains owner emails, webhooks, alert settings or other monitors.
+payload never contains owner emails, alert settings or other monitors.
 
 **200 OK** (`PublicStatusResponse`)
 ```json
@@ -548,7 +537,7 @@ All alert endpoints require a valid JWT and operate on the logged-in user's own 
 
 ### `GET /api/alerts/settings`
 Returns the user's alert settings (`AlertSettingsResponse`). A user who has never saved settings
-gets defaults: email off, both webhooks `null`, `updatedAt: null`.
+gets defaults: `emailEnabled: false`, `updatedAt: null`.
 
 | Status | Meaning |
 |---|---|
@@ -556,23 +545,21 @@ gets defaults: email off, both webhooks `null`, `updatedAt: null`.
 | `401 Unauthorized` | Missing/invalid/expired token |
 
 ### `PUT /api/alerts/settings`
-Replaces the editable settings (`UpdateAlertSettingsRequest`). Blank webhook fields turn that channel
-off. Webhook URLs are re-validated before **every** send, not only on save.
+Replaces the editable settings (`UpdateAlertSettingsRequest`, email toggle only).
 
 | Status | Meaning |
 |---|---|
 | `200 OK` | Saved `AlertSettingsResponse` |
-| `400 Bad Request` | Invalid webhook host/format (`{ "error": "Discord webhook must be an official https://discord.com/api/webhooks/... URL." }` or `{ "error": "Slack webhook must be an official https://hooks.slack.com/services/... URL." }`) |
 | `401 Unauthorized` | Missing/invalid/expired token |
 
 ### `POST /api/alerts/test`
-Sends one test message to every channel that is enabled/configured for the user and returns per-channel
-results. It does not change monitoring state.
+Sends one test email to the user's account email when email alerts are enabled and returns the
+result. It does not change monitoring state.
 
 | Status | Meaning |
 |---|---|
-| `200 OK` | `AlertTestResponse` (HTTP 200 even when an individual channel reports `sent: false`) |
-| `400 Bad Request` | No channel is enabled/configured (`{ "error": "Enable email alerts or add a Discord or Slack webhook before sending a test." }`) |
+| `200 OK` | `AlertTestResponse` (HTTP 200 even when the email reports `sent: false`) |
+| `400 Bad Request` | Email alerts are not enabled (`{ "error": "Enable email alerts before sending a test." }`) |
 | `401 Unauthorized` | Missing/invalid/expired token |
 
 ### Incident alert delivery
@@ -580,13 +567,12 @@ results. It does not change monitoring state.
   when it **closes** the open incident (first success) it queues one close alert. Nothing is queued
   for ordinary status changes or when no incident opens/closes.
 - Delivery runs off the monitoring path through an in-memory bounded queue (capacity 1000,
-  drop-if-full) + background dispatcher; a slow or failing SMTP/webhook endpoint never blocks checks.
-- Each enabled/configured channel (email via Gmail SMTP on `smtp.gmail.com:587`, Discord webhook,
-  Slack webhook) is attempted once per alert. Failures are logged and swallowed per channel, there
-  are no retries, so an alert is never sent twice by the engine. Email alerts are skipped (logged)
-  when `Gmail__Email`/`Gmail__AppPassword` are not configured.
-- Secrets (`Gmail__AppPassword`) and webhook URLs are never logged or returned by the API beyond the
-  user's own saved webhook values.
+  drop-if-full) + background dispatcher; a slow or failing Resend request never blocks checks.
+- Email goes to the account email via Resend (`POST https://api.resend.com/emails`, Bearer API key)
+  once per alert. Failures are logged and swallowed, there are no retries, so an alert is never sent
+  twice by the engine. Email alerts are skipped (logged) when `Resend__ApiKey`/`Resend__FromEmail`
+  are not configured.
+- Secrets (`Resend__ApiKey`) and message bodies are never logged or returned by the API.
 
 ---
 
@@ -637,12 +623,12 @@ results. It does not change monitoring state.
 | `Free` | 5 | 5 minutes (`300`s) | Not included |
 | `Pro` | 50 | 30 seconds (`30`s) | Included |
 
-- Incident alerts (email/Discord/Slack), public status pages and weekly PDF/PNG reports are
+- Incident alerts (email via Resend), public status pages and weekly PDF/PNG reports are
   available on both plans.
 - Enforced in the backend (`MonitorService.PlanLimits` from the user's stored `plan`):
   creating a monitor beyond the plan maximum and creating/updating a monitor with an interval
   below the plan minimum return `400 { "error": "..." }`. `intervalSeconds` must still be within
   the global `30`–`86400` range. Deleting/re-creating is not restricted beyond the cap.
 - Pro is assigned manually to the `Users.Plan` row for now; there is no checkout, payment or
-  plan-change API endpoint. The frontend `/pricing` page reads `user.plan` and monitor usage from
-  `GET /api/monitors/overview` only.
+  plan-change API endpoint. Plan limits are surfaced only through API errors and the plan-aware
+  monitor form; the former `/pricing` page was removed.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import { initialsFor } from '../lib/format';
@@ -11,7 +11,6 @@ import {
   MoonIcon,
   PulseIcon,
   SunIcon,
-  TagIcon,
   XIcon,
 } from './icons';
 import { IconButton } from './ui';
@@ -67,18 +66,6 @@ function SidebarBody({ onNavigate, onClose }: { onNavigate?: () => void; onClose
             <BellIcon className="h-4 w-4 shrink-0" />
             <span>Alerts</span>
           </NavLink>
-          <NavLink
-            to="/pricing"
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              `flex items-center gap-2.5 rounded-button px-2.5 py-2 font-label text-label-md transition-colors duration-state-change focus-ring ${
-                isActive ? 'bg-muted text-ink' : 'text-subtle hover:bg-card hover:text-ink'
-              }`
-            }
-          >
-            <TagIcon className="h-4 w-4 shrink-0" />
-            <span>Pricing</span>
-          </NavLink>
         </nav>
       </div>
 
@@ -106,13 +93,9 @@ function SidebarBody({ onNavigate, onClose }: { onNavigate?: () => void; onClose
             <p className="truncate font-label text-label-sm text-ink" title={user?.email}>
               {user?.email ?? 'Account'}
             </p>
-            <Link
-              to="/pricing"
-              onClick={onNavigate}
-              className="truncate self-start rounded-button font-body text-body-sm text-subtle transition-colors duration-state-change hover:text-ink focus-ring"
-            >
+            <p className="truncate self-start font-body text-body-sm text-subtle">
               {user?.plan ?? 'Free'} plan
-            </Link>
+            </p>
           </div>
           <IconButton
             label="Sign out"

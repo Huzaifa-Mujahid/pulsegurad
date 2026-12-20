@@ -13,7 +13,7 @@ public class AlertsController(
     AlertSettingsService settingsService,
     AlertDeliveryService deliveryService) : ControllerBase
 {
-    /// <summary>Returns the user's saved alert preferences and whether server SMTP is configured.</summary>
+    /// <summary>Returns the user's saved alert preferences and whether server email delivery is configured.</summary>
     [HttpGet("settings")]
     [ProducesResponseType(typeof(AlertSettingsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -32,7 +32,7 @@ public class AlertsController(
             : Ok(settings);
     }
 
-    /// <summary>Replaces the user's alert preferences. Only official Discord/Slack webhook hosts are accepted.</summary>
+    /// <summary>Replaces the user's alert preferences (email alerts on/off).</summary>
     [HttpPut("settings")]
     [ProducesResponseType(typeof(AlertSettingsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

@@ -132,19 +132,15 @@ export interface PublicStatus {
 export interface AlertSettings {
   emailEnabled: boolean;
   accountEmail: string;
-  smtpConfigured: boolean;
-  discordWebhookUrl: string | null;
-  slackWebhookUrl: string | null;
+  emailConfigured: boolean;
   updatedAt: string | null;
 }
 
 export interface UpdateAlertSettingsRequest {
   emailEnabled: boolean;
-  discordWebhookUrl: string | null;
-  slackWebhookUrl: string | null;
 }
 
-export type AlertChannel = 'email' | 'discord' | 'slack';
+export type AlertChannel = 'email';
 
 export interface AlertChannelResult {
   channel: AlertChannel | string;
