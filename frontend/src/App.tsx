@@ -9,6 +9,7 @@ import { MonitorDetailPage } from './pages/MonitorDetailPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PublicStatusPage } from './pages/PublicStatusPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { ReportsPage } from './pages/ReportsPage';
 
 function ProtectedRoute() {
   const { user, initializing } = useAuth();
@@ -43,6 +44,7 @@ export default function App() {
             <Route index element={<DashboardPage />} />
             <Route path="monitors/:id" element={<MonitorDetailPage />} />
             <Route path="alerts" element={<AlertSettingsPage />} />
+            <Route path="reports" element={<ReportsPage />} />
           </Route>
         </Route>
 

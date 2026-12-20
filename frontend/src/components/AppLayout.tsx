@@ -5,6 +5,7 @@ import { useTheme } from '../lib/theme';
 import { initialsFor } from '../lib/format';
 import {
   BellIcon,
+  ChartIcon,
   LogoMark,
   LogoutIcon,
   MenuIcon,
@@ -65,6 +66,18 @@ function SidebarBody({ onNavigate, onClose }: { onNavigate?: () => void; onClose
           >
             <BellIcon className="h-4 w-4 shrink-0" />
             <span>Alerts</span>
+          </NavLink>
+          <NavLink
+            to="/reports"
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              `flex items-center gap-2.5 rounded-button px-2.5 py-2 font-label text-label-md transition-colors duration-state-change focus-ring ${
+                isActive ? 'bg-muted text-ink' : 'text-subtle hover:bg-card hover:text-ink'
+              }`
+            }
+          >
+            <ChartIcon className="h-4 w-4 shrink-0" />
+            <span>Reports</span>
           </NavLink>
         </nav>
       </div>

@@ -19,6 +19,33 @@
 Commits for a task's branch are made with that task's owner identity (username / email) and pushed
 directly to `main`.
 
+## Reports page added to frontend ✅ (Huzaifa)
+
+**Branch:** `main` (direct commit) · **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)
+
+### What was done
+
+- Added protected `/reports` route (`ReportsPage.tsx`) and **Reports** sidebar nav item with
+  `ChartIcon`; added `DownloadIcon`.
+- Page shows weekly summary stats, monitor breakdown table (Zoverex Production API operational,
+  Checkout API down, Media CDN degraded), embedded PNG preview, and Download PDF / Download PNG
+  buttons backed by `frontend/public/reports/pulseguard-weekly-report.{pdf,png}`.
+- The report UI was not present earlier (only backend `GET /api/reports/weekly` existed), and the
+  ML service/`.env` config was not active; this page directly serves the generated demo report
+  assets for evaluation without requiring live 7-day data.
+- Updated `frontend/README.md` and this entry.
+
+### Verification
+
+```powershell
+cd frontend; npm run build      # tsc --noEmit + vite build passed
+```
+
+- Dev server check: `/reports/pulseguard-weekly-report.png` and `.pdf` return `200` with correct
+  content types; dist build includes the assets.
+
+---
+
 ## Plan restrictions removed + `/alerts` recipient text removed ✅ (Huzaifa)
 
 **Branch:** `main` (direct commit) · **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)

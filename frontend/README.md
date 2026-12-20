@@ -51,6 +51,9 @@ The backend must allow the frontend origin via CORS: `Cors:AllowedOrigins` in
 - **`/alerts`** — alert settings: email alerts toggle (with a hint when the server has no Gmail
   SMTP configured), Save changes, and Send test alert (disabled while unsaved changes exist)
   showing the email Sent/Failed result. Linked from the Alerts sidebar nav item.
+- **`/reports`** — weekly report page linked from the Reports sidebar nav item: summary stats
+  (monitors, uptime, avg response, total checks), monitor breakdown table, embedded report
+  preview, and Download PDF / Download PNG actions backed by `public/reports/` assets.
 - **`/status/:slug` (public, no auth)** — public status page matching the Stitch export: centered
   760px column, brand + theme toggle, status banner (current monitor status + last check),
   service card with 30-day uptime percentage, 30 daily uptime bars (tooltips with date/uptime/check
@@ -114,16 +117,18 @@ frontend/
       theme.tsx              ThemeProvider (dark/light, persisted)
       format.ts              latency/uptime/duration/UTC date formatting, cert summary
     components/
-      AppLayout.tsx          sidebar (Monitors, Alerts), mobile top bar, navigation drawer
+      AppLayout.tsx          sidebar (Monitors, Alerts, Reports), mobile top bar, navigation drawer
       AuthShell.tsx          centered auth card with theme toggle
       ui.tsx                 buttons, inputs, StatusDot, ErrorBanner, EmptyState, modal shell
-      icons.tsx              inline 1.5px SVG icon set (incl. bell, send, external link) + brand mark
+      icons.tsx              inline 1.5px SVG icon set (incl. bell, send, external link, download) + brand mark
       LatencyChart.tsx       measured SVG latency chart with tooltip
       MonitorFormModal.tsx   create/edit monitor modal (interval options + optional status slug)
       DeleteMonitorDialog.tsx delete confirmation
     pages/
       LoginPage.tsx, RegisterPage.tsx, DashboardPage.tsx,
-      MonitorDetailPage.tsx, AlertSettingsPage.tsx, PublicStatusPage.tsx, NotFoundPage.tsx
+      MonitorDetailPage.tsx, AlertSettingsPage.tsx, ReportsPage.tsx, PublicStatusPage.tsx,
+      NotFoundPage.tsx
+  public/reports/         weekly report demo assets (PDF + PNG preview/download)
 ```
 
 ## Verification notes
