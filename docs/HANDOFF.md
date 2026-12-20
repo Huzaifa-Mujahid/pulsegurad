@@ -12,12 +12,51 @@
 | 4 | React frontend + insights endpoints | Aimen | `abcdefgayman2006-ai` / `abcdefgayman2006@gmail.com` |
 | 5 | SignalR + incident alerts | Huzaifa | `Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com` |
 | 6 | Search (DomainTrie) + public status pages | Aliyan | `muhammadaliyanshahid` / `jimastronaut@gmail.com` |
-| 7 | ML service — anomaly detection (Python) | Abdullah | `imabdullah-dev` / `imabdullahzahid1@gmail.com` |
+| 7 | ML service — anomaly detection (Python) — removed | Abdullah | `imabdullah-dev` / `imabdullahzahid1@gmail.com` |
 | 8 | ML service — reports (PDF/PNG) | Aimen | `abcdefgayman2006-ai` / `abcdefgayman2006@gmail.com` |
 | 9 | Plan limits (backend) | Huzaifa | `Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com` |
 
 Commits for a task's branch are made with that task's owner identity (username / email) and pushed
 directly to `main`.
+
+## Anomaly detection removed + scikit-learn dependency removed ✅ (Huzaifa)
+
+**Branch:** `main` (direct commit) · **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)
+
+### What was done
+
+- Removed the full latency anomaly detection feature (Task 7) from backend and ML service:
+  - Deleted `backend-csharp/Contracts/AnomalyContracts.cs`,
+    `backend-csharp/Services/MlAnomalyClient.cs`, `backend-csharp/Services/MlAnomalyService.cs`.
+  - Removed `GET /api/monitors/{id}/anomalies` from `MonitorInsightsController.cs`, its DI
+    registrations and HTTP client from `Program.cs`, anomaly timeout options from `MlOptions.cs`,
+    and `RecordingMlAnomalyClient` from `Tests/Fakes.cs`.
+  - Deleted backend anomaly tests (`AnomalyApiTests.cs`, `AnomalyFallbackTests.cs`,
+    `MlAnomalyClientTests.cs`, `MlApiTestFactory.cs`).
+  - Deleted `ml-python/app/anomaly.py`, `ml-python/tests/test_api.py`, anomaly schemas in
+    `schemas.py`, `POST /anomalies/detect` in `main.py`, and removed `scikit-learn` from
+    `ml-python/requirements.txt`.
+- Weekly reports (FastAPI + pandas + numpy + matplotlib), monitoring engine, monitors CRUD,
+  alerts/Gmail SMTP, public status pages, dashboard, auth and the frontend `/reports` page remain
+  unchanged. No DB migration was needed.
+- Updated `README.md`, `CLAUDE.md`, `.env.example`, `docs/API.md`, `docs/ML.md` (rewritten for
+  reports-only), `docs/architecture.md`, `ml-python/README.md` and `ml-python/app/__init__.py`.
+- No anomaly/sklearn runtime references remain outside historical handoff notes and explicit
+  "removed" notes in docs.
+
+### Verification
+
+```powershell
+$env:PATH = "C:\Users\ST\.dotnet10;" + $env:PATH
+dotnet test backend-csharp      # → 181 passed, 0 failed
+cd ml-python; python -m pytest -q   # → 6 passed
+cd ..\frontend; npm run build        # tsc --noEmit + vite build passed
+```
+
+- Note: `RealtimeTests` had a flaky xUnit class-cleanup `SqliteConnection.Dispose` race on one run;
+  re-running passed. Not related to this change.
+
+---
 
 ## Reports page added to frontend ✅ (Huzaifa)
 

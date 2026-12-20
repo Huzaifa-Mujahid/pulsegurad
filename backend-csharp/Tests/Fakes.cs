@@ -142,44 +142,6 @@ internal sealed class FakeEmailAlertSender : IEmailAlertSender
     }
 }
 
-internal sealed class RecordingMlAnomalyClient : IMlAnomalyClient
-{
-    private readonly object _sync = new();
-    private readonly List<MlDetectRequest> _requests = [];
-
-    public MlDetectResponse? Response { get; set; }
-
-    public Exception? ThrowWith { get; set; }
-
-    public IReadOnlyList<MlDetectRequest> Requests
-    {
-        get
-        {
-            lock (_sync)
-            {
-                return _requests.ToList();
-            }
-        }
-    }
-
-    public Task<MlDetectResponse?> DetectAsync(
-        MlDetectRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        lock (_sync)
-        {
-            _requests.Add(request);
-        }
-
-        if (ThrowWith is not null)
-        {
-            throw ThrowWith;
-        }
-
-        return Task.FromResult(Response);
-    }
-}
-
 internal sealed class RecordingMlReportClient : IMlReportClient
 {
     private readonly object _sync = new();

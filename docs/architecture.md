@@ -26,7 +26,7 @@ flowchart LR
 |---|---|---|---|
 | Frontend | `/frontend` | React, Vite, TypeScript, Tailwind | Dashboard, forms, charts, public status page |
 | Backend | `/backend-csharp` | .NET 10 Web API, EF Core, SignalR | CRUD, monitoring engine, alerts |
-| ML service | `/ml-python` | FastAPI, Pandas, NumPy, scikit-learn, Matplotlib | Anomaly detection and PDF/PNG reports |
+| ML service | `/ml-python` | FastAPI, Pandas, NumPy, Matplotlib | Weekly PDF/PNG reports |
 | Database | Supabase | PostgreSQL | Users, monitors, logs, incidents |
 | Docs | `/docs` | Markdown | API, DSA, ML, deployment, viva notes |
 
@@ -104,13 +104,13 @@ SignalR groups connections by user. After each check the backend sends the statu
 
 ## 7. Alerts
 
-When an incident opens or closes, or an anomaly is reported, the alert service sends:
+When an incident opens or closes, the alert service sends:
 
 - email through Gmail SMTP with an app password
 
 Each event is sent once. A failing alert channel is logged and never stops monitoring.
 
-**Current state (Task 5):** incident open/close is implemented; anomaly alerts wait for Task 7–8.
+**Current state (Task 5):** incident open/close alerts are implemented.
 
 - **Queue:** `MonitoringEngine` enqueues one open alert when an incident opens and one close alert when the open incident closes into `AlertQueue` (bounded in-memory `Channel`, capacity 1000, drop-if-full). `AlertDispatcher` (`BackgroundService`) drains it and calls `AlertDeliveryService` off the monitoring path, so slow SMTP calls cannot block checks.
 - **Channels:** per-user `AlertSettings` (`GET/PUT /api/alerts/settings`, `POST /api/alerts/test`). Email goes to the account email via `GmailSmtpEmailSender` (`smtp.gmail.com:587`, SSL, 10s timeout) using server config `Gmail__Email` / `Gmail__AppPassword`; if unset, email is skipped and logged. The `AlertSettings` table stores only the email toggle and `UpdatedAt`; Discord/Slack webhooks were removed.
@@ -119,29 +119,15 @@ Each event is sent once. A failing alert channel is logged and never stops monit
 
 ## 8. ML service
 
-The C# backend calls the FastAPI service for anomaly queries and report requests.
+The C# backend calls the FastAPI service for weekly report requests.
 
-- **Anomaly detection:** clean latency data with Pandas and NumPy, then score it with `IsolationForest`. A minimum amount of data per monitor is required, and results are compared with a z-score baseline in `docs/ML.md`.
 - **Reports:** Matplotlib creates weekly uptime and response-time charts as PDF or PNG (Task 8).
 - The service is not public. Requests need an internal API key (`X-Internal-Api-Key`); an unset key on the service fails closed with `503`, a missing/wrong key is `401`.
-- If it is offline, monitoring and alerts continue; anomaly requests report `available: false` and weekly report requests return a safe `503`.
+- If it is offline, monitoring and alerts continue; weekly report requests return a safe `503`.
 
-**Current state (Tasks 7–8, `ml-python/`):** `GET /health` (no key), `POST /anomalies/detect` and
-`POST /reports/weekly` (`X-Internal-Api-Key`; unset server key fails closed with `503`). The detector keeps `success = true` latencies, requires at
-least 20 successful samples per monitor, fits `IsolationForest` (`n_estimators=100`,
-`random_state=42`, `contamination="auto"`) and compares with a population z-score baseline
-(default 3σ). z-score outliers are always reported; IsolationForest-only outliers must also reach
-`|z| >= 2`. The response carries `baseline` (count/mean/stdDev/median/p95) and each anomaly's
-`score`, `zScore`, `flaggedBy` and human-readable `reason`. Every field is camelCase.
-
-The C# backend exposes `GET /api/monitors/{id}/anomalies?hours=24` (user-scoped, foreign monitor →
-`404`, `hours` 1–720). `MlAnomalyService` loads the window's `PingLogs` (same SQLite-safe cutoff as
-the insights service, capped at the newest 5,000 checks) and `MlAnomalyClient` calls the ML service
-with `Ml:ServiceUrl` / `Ml:InternalApiKey` (or raw env `ML_SERVICE_URL` / `ML_INTERNAL_API_KEY`), a
-5 second timeout and no retries. Unconfigured, offline, timed-out or invalid responses all return
-`200 OK` with `available: false` and a message — a failing ML service never breaks monitoring or
-other endpoints. The internal key is never logged. Details, request/response examples and the
-algorithm live in `docs/ML.md`.
+**Current state (Task 8, `ml-python/`):** `GET /health` (no key) and `POST /reports/weekly`
+(`X-Internal-Api-Key`; unset server key fails closed with `503`). Anomaly detection (Task 7) was
+removed, and the service no longer uses scikit-learn.
 
 Weekly reports: `GET /api/reports/weekly?format=pdf|png` (auth required, `format` defaults to
 `pdf` and is case-insensitive; invalid values → `400`). `WeeklyReportService` builds a user-scoped
@@ -155,9 +141,8 @@ response-time line, monitor table) plus one page per monitor in PDF, or the summ
 The endpoint streams the file (`application/pdf` / `image/png`, attachment filename
 `pulseguard-weekly-report-YYYY-MM-DD.{ext}`); if the ML service is unconfigured, offline, times
 out or returns an empty/failed response it answers `503 Service Unavailable` with
-`{ "error": "..." }`. Reports are available to any authenticated plan.
-
-The service detects unusual latency. It does not predict crashes.
+`{ "error": "..." }`. Reports are available to any authenticated user (no plan restrictions).
+Details, request/response examples and rendering notes live in `docs/ML.md`.
 
 ## 9. Public status pages
 
@@ -225,6 +210,5 @@ flowchart LR
 
 - One server and one region, so a regional network problem can look like downtime.
 - Check intervals are limited by VPS capacity; load-test before promising 30 seconds to many users.
-- The anomaly model needs history, so new monitors do not get warnings at first.
 - There is no billing until a payment provider is added.
 - A restart can delay a few checks while the engine reloads.

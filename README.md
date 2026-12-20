@@ -5,7 +5,7 @@ consecutive failures, sends alerts, and shows a live dashboard plus optional pub
 
 - **Frontend:** React 18 + Vite + TypeScript + Tailwind CSS (`frontend/`) — Tasks 4–6, 9 UI ✅
 - **Backend:** C# .NET 10 Web API + EF Core + Supabase PostgreSQL + SignalR (`backend-csharp/`) — Tasks 1–3, 5–9 ✅
-- **ML service:** Python FastAPI + Pandas/NumPy/scikit-learn/Matplotlib (`ml-python/`) — Tasks 7–8 ✅
+- **ML service:** Python FastAPI + Pandas/NumPy/Matplotlib (`ml-python/`) — Task 8 weekly PDF/PNG reports ✅
 - **Docs:** `docs/architecture.md`, `docs/API.md`, `docs/HANDOFF.md`, `docs/DSA.md`, `docs/ML.md`, `docs/design/`
 
 ## Current status
@@ -31,13 +31,11 @@ incidents, no owner emails/alert settings/private monitors); frontend public `/s
 debounced server-backed search on the dashboard with local fallback, optional custom status slug
 in the monitor form and a "View status page" menu link for public monitors. Plan-based
 monitor/interval restrictions were removed (all users get 30s–24h intervals and no monitor cap;
-the former `/pricing` page was removed). Task 7: Python FastAPI ML service
-(`ml-python/`) with `IsolationForest` + z-score latency anomaly detection behind an internal API
-key, called by `GET /api/monitors/{id}/anomalies?hours=24`; when the service is unconfigured or
-offline the endpoint returns `available: false` and monitoring keeps working. Task 8: weekly
-uptime and response-time reports rendered by the same Python service (Matplotlib → PDF/PNG) via
+the former `/pricing` page was removed). Task 8: weekly uptime and response-time reports rendered
+by the same Python service (Matplotlib → PDF/PNG) via
 `GET /api/reports/weekly?format=pdf|png` (user-scoped, trailing 7 UTC days including today,
-`503 { "error": "..." }` when the ML service is unavailable). See `docs/HANDOFF.md`,
+`503 { "error": "..." }` when the ML service is unavailable). The `/reports` page in the frontend
+shows a weekly report preview with PDF/PNG downloads. See `docs/HANDOFF.md`,
 `docs/API.md`, `docs/DSA.md`, `docs/ML.md`, and `docs/architecture.md`.
 
 Alert env vars (optional; blank = email alerts skipped): `Gmail__Email`, `Gmail__AppPassword`.
@@ -53,7 +51,7 @@ The former `/pricing` page was removed.
 - **.NET 10 SDK** (the API targets `net10.0`)
 - **Supabase project** (hosted PostgreSQL + Auth; no local Docker needed)
 - **Node.js 20+ and npm** (frontend)
-- Python 3.11+ (ML service, Task 7+)
+- Python 3.11+ (ML service, Task 8)
 
 ## Run locally
 
@@ -107,10 +105,9 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 The API finds it via `ML_SERVICE_URL` (e.g. `http://localhost:8000`, as in `.env.example`) and the
 shared `ML_INTERNAL_API_KEY` (or `Ml__ServiceUrl` / `Ml__InternalApiKey`). Leave the key blank to
-disable the ML features; `GET /api/monitors/{id}/anomalies` then returns `available: false`,
-`GET /api/reports/weekly` returns `503` and nothing else changes. Optional timeouts:
-`Ml__TimeoutSeconds` (default 5s for anomalies) and `Ml__ReportTimeoutSeconds` (default 20s for
-reports). The ML service is internal-only — never expose it publicly. See `docs/ML.md`.
+disable reports; `GET /api/reports/weekly` returns `503` and nothing else changes. Optional
+timeout: `Ml__ReportTimeoutSeconds` (default 20s for reports). The ML service is internal-only —
+never expose it publicly. See `docs/ML.md`.
 
 Quick smoke test (use a Supabase access token as the Bearer token; the frontend signs in via Supabase):
 
@@ -125,11 +122,11 @@ Invoke-RestMethod http://localhost:5080/api/monitors/overview -Headers $headers
 ## Tests
 
 ```powershell
-dotnet test backend-csharp      # → 196 passed, 0 failed
+dotnet test backend-csharp      # → 181 passed, 0 failed
 
-# ML service tests (Tasks 7-8)
+# ML service tests (Task 8)
 cd ml-python
-python -m pytest -q             # → 16 passed
+python -m pytest -q             # → 6 passed
 
 # Frontend typecheck + production build
 cd frontend
@@ -143,9 +140,7 @@ per-user isolation, validation, the EF model/migrations (no local password colum
 structures, incidents, SSRF blocking, concurrency limiting, log retention, the dashboard/detail
 rollups, query validation, 401/404 behaviour, CORS preflight, Gmail SMTP options
 (app-password whitespace handling), alert settings/test/delivery (send-once, failure isolation, non-blocking
-queue), SignalR hub auth/group isolation/reconnect, Task 7 anomaly detection (fake ML client
-mapping, unavailable/failing fallback `available: false`, HTTP client auth header and camelCase
-JSON, plus Python pytest coverage of the detector), Task 8 weekly reports (user-scoped 7-day
+queue), SignalR hub auth/group isolation/reconnect, Task 8 weekly reports (user-scoped 7-day
 rollup, foreign/old log exclusion, PDF/PNG downloads, `400` / `503` handling, report HTTP client
 request/header/binary parsing, plus Python pytest coverage of PDF/PNG rendering) and Task 6
 public status pages/search (unauthenticated public endpoint payload/30-day rollups, private and
@@ -159,7 +154,7 @@ service).
 ```
 backend-csharp/          .NET 10 Web API
   Controllers/           thin REST controllers (/api/auth, /api/monitors, /api/status, /api/alerts, /api/reports)
-  Services/              UserService, MonitorService, MonitorInsightsService, AlertSettingsService, AlertDeliveryService, AlertQueue/AlertDispatcher, GmailSmtpEmailSender/GmailOptions, MlAnomalyClient/Service, MlReportClient/WeeklyReportService, Supabase auth/JWKS services
+  Services/              UserService, MonitorService, MonitorInsightsService, AlertSettingsService, AlertDeliveryService, AlertQueue/AlertDispatcher, GmailSmtpEmailSender/GmailOptions, MlReportClient/WeeklyReportService, Supabase auth/JWKS services
   Contracts/             request/response DTOs + realtime event contract
   Monitoring/            MonitoringEngine, WebsiteChecker, SsrfGuard, log retention, MonitorEventPublisher
   Hubs/                  MonitorHub (/hubs/monitors, per-user SignalR groups)
@@ -168,10 +163,10 @@ backend-csharp/          .NET 10 Web API
   Migrations/            EF Core migrations (PostgreSQL)
   Tests/                 xUnit tests (+ Tests/Monitoring, Tests/Alerts, RealtimeTests for Task 5)
 frontend/                React + Vite + TypeScript + Tailwind app
-  src/pages/             Login, Register, Dashboard, MonitorDetail, AlertSettings, PublicStatus, NotFound
+  src/pages/             Login, Register, Dashboard, MonitorDetail, AlertSettings, Reports, PublicStatus, NotFound
   src/components/        layout, modals, latency chart, icons, shared UI
   src/lib/               API client, SignalR realtime hook, auth context, theme, formatting helpers
-ml-python/               FastAPI ML service: anomaly detection (Task 7) + reports (Task 8)
+ml-python/               FastAPI ML service: weekly PDF/PNG reports (Task 8)
 docs/                    architecture, API, handoff, DSA, ML, design exports, team plan
 docker-compose.yml       optional local PostgreSQL (or use the Supabase project instead)
 ```

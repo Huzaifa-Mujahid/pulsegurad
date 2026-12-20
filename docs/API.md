@@ -6,9 +6,9 @@
 > Task 4 added the dashboard/detail read endpoints and CORS for the React frontend; Task 5 added
 > alert settings/test endpoints, incident alerts via Gmail SMTP and the SignalR hub;
 > Task 6 added monitor search (DomainTrie), the monitor `slug` (migration `AddMonitorSlug`) and the
-> unauthenticated `GET /api/status/{slug}` public status page endpoint; Task 7 added ML latency anomaly
-> detection via the internal Python service; Task 8 added weekly PDF/PNG reports rendered by the
-> same ML service; plan-based monitor/interval restrictions were removed (all users get unlimited
+> unauthenticated `GET /api/status/{slug}` public status page endpoint; Task 8 added weekly
+> PDF/PNG reports rendered by the internal Python ML service; plan-based monitor/interval
+> restrictions were removed (all users get unlimited
 > monitors and 30s–86400s intervals; `User.Plan` remains for API compatibility and the former
 > `/pricing` page was removed). Supabase Auth replaced local register/login/password storage (see Auth below).
 
@@ -183,46 +183,6 @@
   "incidents": ["...MonitorIncidentResponse[]"]
 }
 ```
-
-**AnomalyBaseline** / **LatencyAnomaly** / **MonitorAnomaliesResponse** (Task 7)
-```json
-{
-  "monitorId": "8b1d2c3e-4f5a-6b7c-8d9e-0f1a2b3c4d5e",
-  "hours": 24,
-  "available": true,
-  "message": null,
-  "sufficientData": true,
-  "method": "IsolationForest + z-score",
-  "totalPoints": 120,
-  "anomalyCount": 1,
-  "baseline": {
-    "count": 120,
-    "meanMs": 157.2,
-    "stdDevMs": 18.4,
-    "medianMs": 154.0,
-    "p95Ms": 188.0
-  },
-  "anomalies": [
-    {
-      "timestamp": "2026-12-17T15:29:00.0000000+00:00",
-      "latencyMs": 950.0,
-      "score": 0.21,
-      "zScore": 43.09,
-      "flaggedBy": "both",
-      "reason": "Latency 950 ms is 43.09σ from the baseline mean of 157 ms."
-    }
-  ]
-}
-```
-- `available: false` means the ML service is unconfigured/offline; the endpoint still returns
-  `200 OK` with a human-readable `message`, `baseline: null` and `anomalies: []`, so the dashboard
-  keeps working.
-- `sufficientData` is `false` until the monitor has at least **20 successful checks** in the window;
-  the model is not allowed to report anomalies before that.
-- `totalPoints` / `baseline` use **successful** checks only (failed checks are not response
-  latencies). `baseline.stdDevMs` is the population standard deviation.
-- `flaggedBy` is `"both"`, `"isolation_forest"` or `"z_score"`. `score` is the IsolationForest
-  anomaly score (higher = more unusual). See `docs/ML.md` for the full algorithm.
 
 **AlertSettingsResponse** (Task 5)
 ```json
@@ -427,26 +387,6 @@ recent check `logs` (newest first) and `incidents` (newest first with computed `
 > and chart latency values only average **successful** checks (timeouts do not skew them). Every
 > query is scoped to the logged-in user.
 
-### `GET /api/monitors/{id}/anomalies` 🔒 (Task 7)
-Asks the internal Python ML service for latency anomalies in the monitor's recent checks. The
-backend loads the user-scoped logs (at most the newest 5,000 checks in the window), calls the ML
-service with the internal API key and maps the result to `MonitorAnomaliesResponse`.
-
-| Query | Default | Rules |
-|---|---|---|
-| `hours` | `24` | `1`–`720` (30 days) |
-
-| Status | Meaning |
-|---|---|
-| `200 OK` | `MonitorAnomaliesResponse`; `available: false` when the ML service is unconfigured/offline |
-| `400 Bad Request` | `hours` out of range or not an integer |
-| `401 Unauthorized` | Missing/invalid/expired token |
-| `404 Not Found` | Monitor does not exist **or** belongs to another user |
-
-> The ML call has a **5 second** timeout (`Ml__TimeoutSeconds`), no retries and all failures are
-> swallowed into `available: false`; anomaly detection can never break monitoring or other
-> endpoints. The internal API key is never logged or returned.
-
 ---
 
 ## Public status pages (Task 6, no auth)
@@ -523,9 +463,8 @@ never included.
 | `401 Unauthorized` | Missing/invalid/expired token |
 | `503 Service Unavailable` | ML service unconfigured/offline/failed (`{ "error": "Weekly reports are unavailable right now. Try again in a moment." }`) |
 
-> Unlike the anomaly endpoint (which returns `200` with `available: false`), a report is a binary
-> file response and cannot carry a fallback flag, so an unavailable ML service returns `503` with
-> the standard error shape. The ML call has a **20 second** default timeout
+> A report is a binary file response and cannot carry a fallback flag, so an unavailable ML service
+> returns `503` with the standard error shape. The ML call has a **20 second** default timeout
 > (`Ml__ReportTimeoutSeconds`, max 120), no retries and failures are logged without the internal
 > key. Monitoring and other endpoints are unaffected.
 
@@ -621,7 +560,7 @@ result. It does not change monitoring state.
 - No plan-based restrictions are enforced: every authenticated user can create unlimited monitors
   and use any `intervalSeconds` in the global `30`–`86400` range.
 - `User.Plan` (`Free`/`Pro`) and the `plan` field on user responses remain for API compatibility
-  and are assigned manually; monitor creation/update, alerts, public status pages, anomaly
-  detection and weekly reports are not gated by it. The former `/pricing` page was removed.
+  and are assigned manually; monitor creation/update, alerts, public status pages and weekly
+  reports are not gated by it. The former `/pricing` page was removed.
 - The monitor form is plan-agnostic and always offers 30s/1m/5m/15m/30m/Custom with a 5-minute
   default; the API remains authoritative for the `30`–`86400` range (no migration was needed).

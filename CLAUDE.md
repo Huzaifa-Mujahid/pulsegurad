@@ -18,7 +18,7 @@ public status pages. The target architecture lives in `docs/architecture.md`.
 
 - **Backend:** C# / .NET 10 Web API, EF Core, PostgreSQL (Npgsql), SignalR.
 - **Frontend:** React + Vite + TypeScript + Tailwind CSS.
-- **ML service:** Python 3 + FastAPI, Pandas, NumPy, scikit-learn, Matplotlib.
+- **ML service:** Python 3 + FastAPI, Pandas, NumPy, Matplotlib (weekly PDF/PNG reports only).
 - **Database:** Supabase PostgreSQL (hosted); EF Core with Npgsql.
 - **Database access:** EF Core only; every schema change is an EF Core migration under
   `backend-csharp/Migrations`.
@@ -50,7 +50,7 @@ From Task 2 onward, `CustomMinHeap`, `CircularBuffer` and `DomainTrie` in
 |---|---|
 | `backend-csharp/` | .NET 10 Web API, EF Core entities/migrations, services, tests |
 | `frontend/` | React + Vite + TypeScript + Tailwind app (Task 4+) |
-| `ml-python/` | FastAPI anomaly detection + reports (Task 7–8) |
+| `ml-python/` | FastAPI weekly PDF/PNG reports (Task 8) |
 | `docs/` | API, handoff, architecture, design exports, DSA/ML/deployment/viva notes |
 | `docker-compose.yml` | Optional local PostgreSQL (or use the Supabase project instead) |
 

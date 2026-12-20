@@ -60,11 +60,10 @@ builder.Services.AddSingleton<SupabaseJwksConfigurationManager>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<MonitorService>();
 builder.Services.AddScoped<MonitorInsightsService>();
-builder.Services.AddScoped<MlAnomalyService>();
 builder.Services.AddScoped<AlertSettingsService>();
 builder.Services.AddScoped<AlertDeliveryService>();
 
-// ML service (Task 7): optional internal FastAPI service. Raw env vars ML_SERVICE_URL /
+// ML weekly reports (Task 8): optional internal FastAPI service. Raw env vars ML_SERVICE_URL /
 // ML_INTERNAL_API_KEY are accepted in addition to the Ml:ServiceUrl / Ml:InternalApiKey section.
 builder.Services.AddOptions<MlOptions>()
     .Configure<IConfiguration>((options, configuration) =>
@@ -80,13 +79,6 @@ builder.Services.AddOptions<MlOptions>()
             options.InternalApiKey = configuration["ML_INTERNAL_API_KEY"] ?? string.Empty;
         }
     });
-builder.Services.AddHttpClient(MlAnomalyClient.HttpClientName, (serviceProvider, client) =>
-{
-    client.Timeout = serviceProvider.GetRequiredService<IOptions<MlOptions>>().Value.Timeout;
-});
-builder.Services.AddSingleton<IMlAnomalyClient, MlAnomalyClient>();
-
-// ML weekly reports (Task 8): same Python service, longer timeout for Matplotlib rendering.
 builder.Services.AddHttpClient(MlReportClient.HttpClientName, (serviceProvider, client) =>
 {
     client.Timeout = serviceProvider.GetRequiredService<IOptions<MlOptions>>().Value.ReportTimeout;

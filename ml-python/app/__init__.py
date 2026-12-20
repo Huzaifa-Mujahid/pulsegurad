@@ -1,1 +1,1 @@
-"""PulseGuard ML service: latency anomaly detection and (Task 8) weekly reports."""
+"""PulseGuard ML service: weekly PDF/PNG reports (Task 8)."""
