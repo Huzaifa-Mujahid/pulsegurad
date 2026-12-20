@@ -350,10 +350,10 @@ def _draw_monitor_table(fig: Figure, monitors: list[ReportMonitor]) -> None:
 
     columns = [
         (0.07, "MONITOR", "left"),
-        (0.335, "URL", "left"),
-        (0.695, "UPTIME", "right"),
-        (0.785, "AVG", "right"),
-        (0.87, "CHECKS", "right"),
+        (0.305, "URL", "left"),
+        (0.675, "UPTIME", "right"),
+        (0.77, "AVG", "right"),
+        (0.86, "CHECKS", "right"),
         (0.93, "FAILURES", "right"),
     ]
     for x, label, align in columns:
@@ -384,16 +384,16 @@ def _draw_monitor_table(fig: Figure, monitors: list[ReportMonitor]) -> None:
     shown = monitors[:MAX_TABLE_ROWS]
     y = 0.230
     for monitor in shown:
-        fig.text(0.07, y, _shorten(monitor.name, 28), fontsize=8, color=INK, va="center")
-        fig.text(0.335, y, _shorten(monitor.url, 34), fontsize=7.2, color=MUTED, va="center")
+        fig.text(0.07, y, _shorten(monitor.name, 27), fontsize=8, color=INK, va="center")
+        fig.text(0.305, y, _shorten(monitor.url, 30), fontsize=7.2, color=MUTED, va="center")
         fig.text(
-            0.695, y, _fmt_pct(monitor.uptime_percent), fontsize=7.8, color=INK, ha="right", va="center"
+            0.675, y, _fmt_pct(monitor.uptime_percent), fontsize=7.8, color=INK, ha="right", va="center"
         )
         fig.text(
-            0.785, y, _fmt_ms(monitor.avg_latency_ms), fontsize=7.8, color=INK, ha="right", va="center"
+            0.77, y, _fmt_ms(monitor.avg_latency_ms), fontsize=7.8, color=INK, ha="right", va="center"
         )
         fig.text(
-            0.87, y, f"{monitor.check_count:,}", fontsize=7.8, color=INK, ha="right", va="center"
+            0.86, y, f"{monitor.check_count:,}", fontsize=7.8, color=INK, ha="right", va="center"
         )
         fig.text(
             0.93, y, f"{monitor.failure_count:,}", fontsize=7.8, color=INK, ha="right", va="center"
