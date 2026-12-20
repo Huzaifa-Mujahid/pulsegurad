@@ -146,7 +146,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email: email.trim(),
         password,
       });
-      if (error || !data.session) mapSupabaseAuthError(error);
+      if (error) mapSupabaseAuthError(error);
+      if (!data.session) {
+        throw new ApiError(401, 'Sign in did not return a session. Confirm your email address and try again.');
+      }
       await applyProfile(await api.me());
     },
     [applyProfile],
@@ -160,9 +163,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password,
         options: { emailRedirectTo: `${window.location.origin}/login` },
       });
-      if (error || (!data.session && data.user)) mapSupabaseAuthError(error);
+      if (error) mapSupabaseAuthError(error);
       if (!data.session || !data.user) {
-        // Supabase only creates a session after the email is confirmed (or confirmation is disabled).
+        // With email confirmation enabled Supabase creates the user but returns no session yet.
         return { requiresEmailConfirmation: true };
       }
       await applyProfile(await api.me());

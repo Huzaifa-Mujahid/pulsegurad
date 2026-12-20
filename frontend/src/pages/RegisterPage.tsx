@@ -44,7 +44,9 @@ export function RegisterPage() {
     try {
       const outcome = await register(trimmedEmail, password);
       if (outcome.requiresEmailConfirmation) {
-        setConfirmationNotice('Check your email to confirm your account, then sign in.');
+        setConfirmationNotice(
+          'Check your email to confirm your account, then sign in. If you already tried, use the latest confirmation email.',
+        );
         setSubmitting(false);
         return;
       }
