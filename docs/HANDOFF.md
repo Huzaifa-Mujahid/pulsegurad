@@ -19,6 +19,18 @@
 Commits for a task's branch are made with that task's owner identity (username / email) and pushed
 directly to `main`.
 
+## Unnecessary project files cleaned up ✅ (Huzaifa)
+
+**Branch:** `main` (direct commit) · **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)
+
+- Removed unused tracked files: `docs/team-plan.docx` and the generated Supabase SQL script
+  `docs/sql/pulseguard_supabase.sql` (migrations remain the source of truth). Kept `docs/design/`.
+- Cleaned local generated/cache junk: `.obsidian/`, `frontend/dist/`, `backend-csharp/Tests/bin`,
+  `backend-csharp/Tests/obj`, `ml-python/.pytest_cache`, and `__pycache__` folders.
+- Updated README project layout (no behavior/runtime changes).
+
+---
+
 ## Anomaly detection removed + scikit-learn dependency removed ✅ (Huzaifa)
 
 **Branch:** `main` (direct commit) · **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)

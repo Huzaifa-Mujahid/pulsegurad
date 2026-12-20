@@ -167,6 +167,6 @@ frontend/                React + Vite + TypeScript + Tailwind app
   src/components/        layout, modals, latency chart, icons, shared UI
   src/lib/               API client, SignalR realtime hook, auth context, theme, formatting helpers
 ml-python/               FastAPI ML service: weekly PDF/PNG reports (Task 8)
-docs/                    architecture, API, handoff, DSA, ML, design exports, team plan
+docs/                    architecture, API, handoff, DSA, ML, design system
 docker-compose.yml       optional local PostgreSQL (or use the Supabase project instead)
 ```
