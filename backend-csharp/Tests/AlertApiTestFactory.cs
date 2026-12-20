@@ -4,7 +4,7 @@ using PulseGuard.Services;
 
 namespace PulseGuard.Tests;
 
-/// <summary>Test host for alert tests: real API + fake email sender + Resend config present.</summary>
+/// <summary>Test host for alert tests: real API + fake email sender + Gmail SMTP config present.</summary>
 public sealed class AlertApiTestFactory : TestWebAppFactory
 {
     internal FakeEmailAlertSender EmailSender { get; } = new() { IsConfigured = true };
@@ -12,9 +12,8 @@ public sealed class AlertApiTestFactory : TestWebAppFactory
     public AlertApiTestFactory()
         : base(new Dictionary<string, string?>
         {
-            ["Resend:ApiKey"] = "re_test_key",
-            ["Resend:FromEmail"] = "pulseguard-alerts-test@example.com",
-            ["Resend:FromName"] = "PulseGuard"
+            ["Gmail:Email"] = "pulseguard-alerts-test@example.com",
+            ["Gmail:AppPassword"] = "test-app-password"
         })
     {
     }

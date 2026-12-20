@@ -104,16 +104,11 @@ builder.Services.AddSignalR()
     });
 builder.Services.AddSingleton<IMonitorEventPublisher, SignalRMonitorEventPublisher>();
 
-// Alerts (Task 5): Resend transactional email, delivered off the monitoring path.
-builder.Services.AddOptions<ResendOptions>()
+// Alerts (Task 5): Gmail SMTP email, delivered off the monitoring path.
+builder.Services.AddOptions<GmailOptions>()
     .Configure<IConfiguration>((options, configuration) =>
-        configuration.GetSection(ResendOptions.SectionName).Bind(options));
-builder.Services.AddHttpClient(ResendEmailSender.HttpClientName, client =>
-    {
-        client.Timeout = TimeSpan.FromSeconds(10);
-    })
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-builder.Services.AddSingleton<IEmailAlertSender, ResendEmailSender>();
+        configuration.GetSection(GmailOptions.SectionName).Bind(options));
+builder.Services.AddSingleton<IEmailAlertSender, GmailSmtpEmailSender>();
 builder.Services.AddSingleton<IAlertQueue, AlertQueue>();
 builder.Services.AddHostedService<AlertDispatcher>();
 

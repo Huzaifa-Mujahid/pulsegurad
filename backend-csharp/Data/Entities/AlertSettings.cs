@@ -7,7 +7,7 @@ public class AlertSettings
 
     public User? User { get; set; }
 
-    /// <summary>Email alerts go to the account email through the server's Resend settings.</summary>
+    /// <summary>Email alerts go to the account email through the server's Gmail SMTP settings.</summary>
     public bool EmailEnabled { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

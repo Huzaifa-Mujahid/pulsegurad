@@ -29,9 +29,9 @@ public sealed record AlertSettingsResult(
 }
 
 /// <summary>Reads and updates the logged-in user's alert preferences. User-scoped only.</summary>
-public sealed class AlertSettingsService(PulseGuardDbContext db, IOptions<ResendOptions> resendOptions)
+public sealed class AlertSettingsService(PulseGuardDbContext db, IOptions<GmailOptions> gmailOptions)
 {
-    private readonly ResendOptions _resend = resendOptions.Value;
+    private readonly GmailOptions _gmail = gmailOptions.Value;
 
     /// <summary>Returns the user's settings, creating none; null when the account no longer exists.</summary>
     public async Task<AlertSettingsResponse?> GetAsync(Guid userId, CancellationToken ct = default)
@@ -86,6 +86,6 @@ public sealed class AlertSettingsService(PulseGuardDbContext db, IOptions<Resend
         new(
             EmailEnabled: settings?.EmailEnabled ?? false,
             AccountEmail: accountEmail,
-            EmailConfigured: _resend.IsConfigured,
+            SmtpConfigured: _gmail.IsConfigured,
             UpdatedAt: settings?.UpdatedAt);
 }

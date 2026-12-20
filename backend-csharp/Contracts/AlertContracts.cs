@@ -4,7 +4,7 @@ namespace PulseGuard.Contracts;
 public record AlertSettingsResponse(
     bool EmailEnabled,
     string AccountEmail,
-    bool EmailConfigured,
+    bool SmtpConfigured,
     DateTimeOffset? UpdatedAt);
 
 /// <summary>Full replacement body for alert settings.</summary>

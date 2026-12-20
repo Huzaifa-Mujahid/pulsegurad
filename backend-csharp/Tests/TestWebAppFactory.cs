@@ -57,8 +57,8 @@ public class TestWebAppFactory : WebApplicationFactory<Program>
                 ["Supabase:Audience"] = TestSupabaseAudience,
                 // API tests use fakes/real network nothing; engine and retention are tested separately.
                 ["Monitoring:Enabled"] = "false",
-                ["Resend:ApiKey"] = "",
-                ["Resend:FromEmail"] = ""
+                ["Gmail:Email"] = "",
+                ["Gmail:AppPassword"] = ""
             };
             if (_configOverrides is not null)
             {

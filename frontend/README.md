@@ -49,7 +49,7 @@ The backend must allow the frontend origin via CORS: `Cors:AllowedOrigins` in
   open/resolved state and duration, Edit/Delete actions. Missing or foreign monitors show a 404
   state; network errors show a banner with Retry while keeping existing data visible.
 - **`/alerts`** — alert settings: email alerts toggle (shows the account email and a hint when the
-  server has no Resend configuration), Save changes, and Send test alert (disabled while unsaved
+  server has no Gmail SMTP configured), Save changes, and Send test alert (disabled while unsaved
   changes exist) showing the email Sent/Failed result. Linked from the Alerts sidebar nav item.
 - **`/status/:slug` (public, no auth)** — public status page matching the Stitch export: centered
   760px column, brand + theme toggle, status banner (current monitor status + last check),
@@ -137,5 +137,5 @@ frontend/
   `npm run build`; not yet exercised in a live browser against a running API + Supabase project
   on this machine.
 - Not yet exercised against a live Supabase project (database, Auth sign-in, real SignalR hub,
-  Resend email delivery) on this machine; backend endpoints/hub/alerts are covered by
+  Gmail SMTP email delivery) on this machine; backend endpoints/hub/alerts are covered by
   `dotnet test backend-csharp`.

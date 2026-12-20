@@ -12,7 +12,7 @@ public status pages. The target architecture lives in `docs/architecture.md`.
 4. Update `docs/HANDOFF.md` at the end of every task (what changed, how to run/test, what is next).
 5. Keep `docs/API.md`, `docs/architecture.md`, and other docs in sync with the code.
 6. Push your branch and open a pull request; a teammate reviews and merges.
-7. Never commit secrets (passwords, JWT secrets, email provider API keys, `.env` files).
+7. Never commit secrets (passwords, JWT secrets, email app passwords, `.env` files).
 
 ## Stack (pinned decisions)
 

@@ -35,13 +35,13 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
 
         Assert.False(body.GetProperty("emailEnabled").GetBoolean());
         Assert.Equal(email, body.GetProperty("accountEmail").GetString());
-        Assert.True(body.GetProperty("emailConfigured").GetBoolean());
+        Assert.True(body.GetProperty("smtpConfigured").GetBoolean());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("updatedAt").ValueKind);
 
         // Webhook settings were removed; responses must not expose those fields anymore.
         Assert.False(body.TryGetProperty("discordWebhookUrl", out _));
         Assert.False(body.TryGetProperty("slackWebhookUrl", out _));
-        Assert.False(body.TryGetProperty("smtpConfigured", out _));
+        Assert.False(body.TryGetProperty("emailConfigured", out _));
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
         var save = await client.PutAsJsonAsync("/api/alerts/settings", new { emailEnabled = true });
         Assert.Equal(HttpStatusCode.OK, save.StatusCode);
 
-        _factory.EmailSender.FailWith = new InvalidOperationException("resend unavailable");
+        _factory.EmailSender.FailWith = new InvalidOperationException("smtp unavailable");
         try
         {
             var response = await client.PostAsync("/api/alerts/test", null);
@@ -167,9 +167,9 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
     }
 
     [Fact]
-    public async Task TestAlert_EmailEnabledWithoutServerResend_ReportsChannelFailure()
+    public async Task TestAlert_EmailEnabledWithoutServerSmtp_ReportsChannelFailure()
     {
-        var (client, _, _) = await CreateUserAsync("alert-test-resend-missing");
+        var (client, _, _) = await CreateUserAsync("alert-test-smtp-missing");
         var save = await client.PutAsJsonAsync("/api/alerts/settings", new { emailEnabled = true });
         Assert.Equal(HttpStatusCode.OK, save.StatusCode);
 
@@ -184,7 +184,7 @@ public class AlertApiTests : IClassFixture<AlertApiTestFactory>
             var emailResult = Assert.Single(results);
             Assert.Equal("email", emailResult.GetProperty("channel").GetString());
             Assert.False(emailResult.GetProperty("sent").GetBoolean());
-            Assert.Contains("Resend", emailResult.GetProperty("error").GetString());
+            Assert.Contains("Gmail", emailResult.GetProperty("error").GetString());
         }
         finally
         {

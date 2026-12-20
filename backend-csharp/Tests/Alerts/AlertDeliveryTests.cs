@@ -95,7 +95,7 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
         await SaveSettingsAsync(userId, emailEnabled: true);
 
         var attemptsBefore = _factory.EmailSender.Attempts;
-        _factory.EmailSender.FailWith = new InvalidOperationException("resend unavailable");
+        _factory.EmailSender.FailWith = new InvalidOperationException("smtp unavailable");
         try
         {
             await DeliverAsync(Notification(userId, AlertEventType.IncidentOpened, Guid.NewGuid()));
@@ -123,7 +123,7 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
     }
 
     [Fact]
-    public async Task DeliverIncidentAlert_SkipsWhenResendIsNotConfigured()
+    public async Task DeliverIncidentAlert_SkipsWhenSmtpIsNotConfigured()
     {
         var (userId, email) = await CreateUserAsync("deliver-unconfigured");
         await SaveSettingsAsync(userId, emailEnabled: true);
@@ -165,7 +165,7 @@ public class AlertDeliveryTests : IClassFixture<AlertApiTestFactory>
         var (userId, _) = await CreateUserAsync("deliver-test-failure");
         await SaveSettingsAsync(userId, emailEnabled: true);
 
-        _factory.EmailSender.FailWith = new InvalidOperationException("resend unavailable");
+        _factory.EmailSender.FailWith = new InvalidOperationException("smtp unavailable");
         try
         {
             using var scope = _factory.Services.CreateScope();

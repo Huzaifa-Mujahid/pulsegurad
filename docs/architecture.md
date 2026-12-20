@@ -19,7 +19,7 @@ flowchart LR
     ENG -->|HTTP, DNS, ICMP, TLS| T[Monitored websites]
     API -->|internal API key| ML[Python FastAPI service]
     ML --> DB
-    API -->|Resend API| AL[Email]
+    API -->|Gmail SMTP| AL[Email]
 ```
 
 | Part | Folder | Technology | Responsibility |
@@ -106,14 +106,14 @@ SignalR groups connections by user. After each check the backend sends the statu
 
 When an incident opens or closes, or an anomaly is reported, the alert service sends:
 
-- email through the Resend HTTP API (`POST https://api.resend.com/emails`, Bearer API key)
+- email through Gmail SMTP with an app password
 
 Each event is sent once. A failing alert channel is logged and never stops monitoring.
 
 **Current state (Task 5):** incident open/close is implemented; anomaly alerts wait for Task 7–8.
 
-- **Queue:** `MonitoringEngine` enqueues one open alert when an incident opens and one close alert when the open incident closes into `AlertQueue` (bounded in-memory `Channel`, capacity 1000, drop-if-full). `AlertDispatcher` (`BackgroundService`) drains it and calls `AlertDeliveryService` off the monitoring path, so slow Resend requests cannot block checks.
-- **Channels:** per-user `AlertSettings` (`GET/PUT /api/alerts/settings`, `POST /api/alerts/test`). Email goes to the account email via `ResendEmailSender` (`HttpClient` 10s timeout, no redirects) using server config `Resend__ApiKey` / `Resend__FromEmail` (optional `Resend__FromName`); if unset, email is skipped and logged. The `AlertSettings` table stores only the email toggle and `UpdatedAt`; Discord/Slack webhooks were removed.
+- **Queue:** `MonitoringEngine` enqueues one open alert when an incident opens and one close alert when the open incident closes into `AlertQueue` (bounded in-memory `Channel`, capacity 1000, drop-if-full). `AlertDispatcher` (`BackgroundService`) drains it and calls `AlertDeliveryService` off the monitoring path, so slow SMTP calls cannot block checks.
+- **Channels:** per-user `AlertSettings` (`GET/PUT /api/alerts/settings`, `POST /api/alerts/test`). Email goes to the account email via `GmailSmtpEmailSender` (`smtp.gmail.com:587`, SSL, 10s timeout) using server config `Gmail__Email` / `Gmail__AppPassword`; if unset, email is skipped and logged. The `AlertSettings` table stores only the email toggle and `UpdatedAt`; Discord/Slack webhooks were removed.
 - **Send once, isolate failures:** each alert is attempted once with no retries; failures are caught and logged. Secrets and message contents are never logged.
 - **Alert settings page:** `/alerts` in the React app configures the email toggle, saves via the API and can send a test email.
 

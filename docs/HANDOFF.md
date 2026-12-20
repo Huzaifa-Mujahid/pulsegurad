@@ -19,7 +19,48 @@
 Commits for a task's branch are made with that task's owner identity (username / email) and pushed
 directly to `main`.
 
+## Alerts follow-up — restore Gmail SMTP email ✅ (Huzaifa)
+
+**Branch:** `main` (direct commit) · **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)
+
+### What was done
+
+- **Email provider reverted to Gmail SMTP:** restored `Services/GmailOptions.cs` (`Gmail:Email`,
+  `Gmail:AppPassword` from `Gmail__Email`, `Gmail__AppPassword`; app-password whitespace stripped)
+  and `GmailSmtpEmailSender` (`smtp.gmail.com:587`, SSL, 10s timeout). Deleted
+  `ResendOptions`/`ResendEmailSender`; removed the Resend `HttpClient` registration from
+  `Program.cs` and `appsettings.json`; reverted `.env.example` to `Gmail__Email` /
+  `Gmail__AppPassword`.
+- **Alert API:** `AlertSettingsResponse` back to `smtpConfigured` (from `emailConfigured`);
+  delivery/test error messages reference `Gmail__Email`/`Gmail__AppPassword`; settings and test
+  results remain email-only.
+- **Frontend:** `/alerts` email hint shows `Gmail__Email` / `Gmail__AppPassword`; `types.ts` back
+  to `smtpConfigured`. Webhook and pricing-page removals from the previous follow-up remain.
+- **Kept from previous follow-up:** Discord/Slack webhooks removed (service/DTOs/UI/DB columns,
+  migration `RemoveAlertWebhooks` already applied to live Supabase); `/pricing` route and sidebar
+  link removed; backend plan limits and plan-aware monitor form unchanged.
+- **Tests/docs:** `AlertSenderTests` restored Gmail options/not-configured tests; alert factories
+  use Gmail config; `AlertApiTests` asserts `smtpConfigured`; updated `README.md`,
+  `frontend/README.md`, `docs/API.md`, `docs/architecture.md`, `CLAUDE.md`, this entry.
+  No new migration needed (schema unchanged by provider switch).
+
+### Verification
+
+```powershell
+$env:PATH = "C:\Users\ST\.dotnet10;" + $env:PATH
+dotnet test backend-csharp      # → 197 passed, 0 failed
+cd frontend; npm run build      # tsc --noEmit + vite build passed
+```
+
+- **Live mail setup:** user provides `Gmail__Email` and `Gmail__AppPassword` in `.env`; restart
+  the backend. No domain verification is required for Gmail SMTP.
+
+---
+
 ## Alerts follow-up — Resend email, remove webhooks + pricing page ✅ (Huzaifa)
+
+> Update: email provider was reverted to Gmail SMTP in the entry above; webhook and pricing-page
+> removals from this entry remain in place. The Resend notes below are historical.
 
 **Branch:** `main` (direct commit) · **Owner:** Huzaifa (`Huzaifa-Mujahid` / `huzaifa.official.dev@gmail.com`)
 

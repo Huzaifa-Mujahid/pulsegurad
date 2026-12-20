@@ -1,6 +1,5 @@
-using System.Net.Http.Headers;
-using System.Text;
-using System.Text.Json;
+using System.Net;
+using System.Net.Mail;
 using Microsoft.Extensions.Options;
 
 namespace PulseGuard.Services;
@@ -13,15 +12,13 @@ public interface IEmailAlertSender
     Task SendAsync(string toEmail, string subject, string body, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Sends alert emails through the Resend HTTP API using configuration from ResendOptions.</summary>
-public sealed class ResendEmailSender(
-    IHttpClientFactory httpClientFactory,
-    IOptions<ResendOptions> options) : IEmailAlertSender
+/// <summary>Sends alert emails through Gmail SMTP using an app password from configuration.</summary>
+public sealed class GmailSmtpEmailSender(IOptions<GmailOptions> options) : IEmailAlertSender
 {
-    public const string HttpClientName = "Resend";
-    public static readonly Uri EmailsEndpoint = new("https://api.resend.com/emails");
+    public const string GmailHost = "smtp.gmail.com";
+    public const int GmailPort = 587;
 
-    private readonly ResendOptions _options = options.Value;
+    private readonly GmailOptions _options = options.Value;
 
     public bool IsConfigured => _options.IsConfigured;
 
@@ -34,34 +31,27 @@ public sealed class ResendEmailSender(
         if (!IsConfigured)
         {
             throw new InvalidOperationException(
-                "Resend is not configured. Set Resend__ApiKey and Resend__FromEmail.");
+                "Gmail SMTP is not configured. Set Gmail__Email and Gmail__AppPassword.");
         }
 
-        var payload = new
+        using var message = new MailMessage
         {
-            from = _options.EffectiveFrom,
-            to = new[] { toEmail.Trim() },
-            subject,
-            text = body
+            From = new MailAddress(_options.EffectiveEmail),
+            Subject = subject,
+            Body = body,
+            IsBodyHtml = false
         };
-        var json = JsonSerializer.Serialize(payload);
+        message.To.Add(new MailAddress(toEmail.Trim()));
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, EmailsEndpoint)
+        using var client = new SmtpClient(GmailHost, GmailPort)
         {
-            Content = new StringContent(json, Encoding.UTF8, "application/json")
+            EnableSsl = true,
+            UseDefaultCredentials = false,
+            Credentials = new NetworkCredential(_options.EffectiveEmail, _options.EffectiveAppPassword),
+            DeliveryMethod = SmtpDeliveryMethod.Network,
+            Timeout = 10_000
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.EffectiveApiKey);
 
-        var client = httpClientFactory.CreateClient(HttpClientName);
-        using var response = await client.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new InvalidOperationException(
-                $"Resend rejected the alert email with HTTP {(int)response.StatusCode}.");
-        }
+        await client.SendMailAsync(message, cancellationToken);
     }
 }

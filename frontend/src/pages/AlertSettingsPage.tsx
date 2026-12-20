@@ -166,11 +166,11 @@ export function AlertSettingsPage() {
                 </span>
               </label>
 
-              {!settings.emailConfigured && (
+              {!settings.smtpConfigured && (
                 <p className="rounded-card border border-hairline bg-surface px-3.5 py-3 font-body text-body-sm text-subtle">
-                  Resend is not configured on the server. Email alerts stay skipped until{' '}
-                  <code className="font-metric text-metric-sm text-ink">Resend__ApiKey</code> and{' '}
-                  <code className="font-metric text-metric-sm text-ink">Resend__FromEmail</code> are set.
+                  Gmail SMTP is not configured on the server. Email alerts stay skipped until{' '}
+                  <code className="font-metric text-metric-sm text-ink">Gmail__Email</code> and{' '}
+                  <code className="font-metric text-metric-sm text-ink">Gmail__AppPassword</code> are set.
                 </p>
               )}
             </section>

@@ -132,7 +132,7 @@ export interface PublicStatus {
 export interface AlertSettings {
   emailEnabled: boolean;
   accountEmail: string;
-  emailConfigured: boolean;
+  smtpConfigured: boolean;
   updatedAt: string | null;
 }
 

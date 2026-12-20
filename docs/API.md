@@ -4,7 +4,7 @@
 > (ISO-8601, e.g. `2026-12-16T10:15:30.1234567+00:00`).
 > Enums (`plan`, `status`) are serialized as **strings**. Task 3 added the monitoring engine;
 > Task 4 added the dashboard/detail read endpoints and CORS for the React frontend; Task 5 added
-> alert settings/test endpoints, Resend incident email alerts and the SignalR hub;
+> alert settings/test endpoints, incident alerts via Gmail SMTP and the SignalR hub;
 > Task 6 added monitor search (DomainTrie), the monitor `slug` (migration `AddMonitorSlug`) and the
 > unauthenticated `GET /api/status/{slug}` public status page endpoint; Task 7 added ML latency anomaly
 > detection via the internal Python service; Task 8 added weekly PDF/PNG reports rendered by the
@@ -228,12 +228,12 @@
 {
   "emailEnabled": false,
   "accountEmail": "huzaifa.offcial.dev@gmail.com",
-  "emailConfigured": false,
+  "smtpConfigured": false,
   "updatedAt": null
 }
 ```
 - `accountEmail` is the logged-in user's email (alerts are sent there when email is enabled).
-- `emailConfigured` reflects server config (`Resend__ApiKey` + `Resend__FromEmail`); the API key is
+- `smtpConfigured` reflects server config (`Gmail__Email` + `Gmail__AppPassword`); the app password is
   never returned.
 - `updatedAt` is the last save time (`null` until first saved).
 
@@ -249,7 +249,7 @@
 ```json
 {
   "results": [
-    { "channel": "email", "sent": false, "detail": null, "error": "Resend is not configured on the server. Set Resend__ApiKey and Resend__FromEmail." }
+    { "channel": "email", "sent": false, "detail": null, "error": "Gmail SMTP is not configured on the server. Set Gmail__Email and Gmail__AppPassword." }
   ]
 }
 ```
@@ -567,12 +567,12 @@ result. It does not change monitoring state.
   when it **closes** the open incident (first success) it queues one close alert. Nothing is queued
   for ordinary status changes or when no incident opens/closes.
 - Delivery runs off the monitoring path through an in-memory bounded queue (capacity 1000,
-  drop-if-full) + background dispatcher; a slow or failing Resend request never blocks checks.
-- Email goes to the account email via Resend (`POST https://api.resend.com/emails`, Bearer API key)
+  drop-if-full) + background dispatcher; a slow or failing SMTP server never blocks checks.
+- Email goes to the account email via Gmail SMTP (`smtp.gmail.com:587`, STARTTLS with an app password)
   once per alert. Failures are logged and swallowed, there are no retries, so an alert is never sent
-  twice by the engine. Email alerts are skipped (logged) when `Resend__ApiKey`/`Resend__FromEmail`
+  twice by the engine. Email alerts are skipped (logged) when `Gmail__Email`/`Gmail__AppPassword`
   are not configured.
-- Secrets (`Resend__ApiKey`) and message bodies are never logged or returned by the API.
+- Secrets (`Gmail__AppPassword`) and message bodies are never logged or returned by the API.
 
 ---
 
@@ -623,7 +623,7 @@ result. It does not change monitoring state.
 | `Free` | 5 | 5 minutes (`300`s) | Not included |
 | `Pro` | 50 | 30 seconds (`30`s) | Included |
 
-- Incident alerts (email via Resend), public status pages and weekly PDF/PNG reports are
+- Incident alerts (email via Gmail SMTP), public status pages and weekly PDF/PNG reports are
   available on both plans.
 - Enforced in the backend (`MonitorService.PlanLimits` from the user's stored `plan`):
   creating a monitor beyond the plan maximum and creating/updating a monitor with an interval

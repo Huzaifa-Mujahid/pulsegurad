@@ -62,7 +62,7 @@ public sealed class AlertDeliveryService(
         if (!emailSender.IsConfigured)
         {
             logger.LogWarning(
-                "Email alert skipped for monitor {MonitorId}: Resend is not configured.",
+                "Email alert skipped for monitor {MonitorId}: Gmail SMTP is not configured.",
                 notification.MonitorId);
             return;
         }
@@ -105,7 +105,7 @@ public sealed class AlertDeliveryService(
                     "email",
                     false,
                     null,
-                    "Resend is not configured on the server. Set Resend__ApiKey and Resend__FromEmail.")
+                    "Gmail SMTP is not configured on the server. Set Gmail__Email and Gmail__AppPassword.")
             ]);
         }
 
@@ -137,7 +137,7 @@ public sealed class AlertDeliveryService(
                     "email",
                     false,
                     null,
-                    "Could not send the test email. Check the server's Resend settings.")
+                    "Could not send the test email. Check the server's Gmail SMTP settings.")
             ]);
         }
     }
